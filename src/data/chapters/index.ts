@@ -8,13 +8,23 @@ import { ch6DpopSenderConstrained } from './ch6-dpop-sender-constrained';
 import { ch7WagAgenticScale } from './ch7-wag-agentic-scale';
 import { ch8CredentialBroker } from './ch8-credential-broker';
 
+// Clear temporary v2Pilot badge now that all 8 chapters run the unified v2 standard
+function finalizeV2<T extends Record<string, unknown>>(
+  chapter: ChapterDefinition<T>
+): ChapterDefinition<Record<string, unknown>> {
+  return {
+    ...(chapter as unknown as ChapterDefinition<Record<string, unknown>>),
+    v2Pilot: false,
+  };
+}
+
 export const ALL_CHAPTERS: ChapterDefinition<Record<string, unknown>>[] = [
-  ch1NaiveMesh as unknown as ChapterDefinition<Record<string, unknown>>,
-  ch2TrustTriangle as unknown as ChapterDefinition<Record<string, unknown>>,
-  ch3HumanOAuth as unknown as ChapterDefinition<Record<string, unknown>>,
-  ch4MachineRfc7523 as unknown as ChapterDefinition<Record<string, unknown>>,
-  ch5GithubApps as unknown as ChapterDefinition<Record<string, unknown>>,
-  ch6DpopSenderConstrained as unknown as ChapterDefinition<Record<string, unknown>>,
-  ch7WagAgenticScale as unknown as ChapterDefinition<Record<string, unknown>>,
-  ch8CredentialBroker as unknown as ChapterDefinition<Record<string, unknown>>,
+  finalizeV2(ch1NaiveMesh),
+  finalizeV2(ch2TrustTriangle),
+  finalizeV2(ch3HumanOAuth),
+  finalizeV2(ch4MachineRfc7523),
+  finalizeV2(ch5GithubApps),
+  finalizeV2(ch6DpopSenderConstrained),
+  finalizeV2(ch7WagAgenticScale),
+  finalizeV2(ch8CredentialBroker),
 ];

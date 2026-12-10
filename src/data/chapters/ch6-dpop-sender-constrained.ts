@@ -5,69 +5,199 @@ import type {
   InspectorTargetData,
   PacketSpec,
   ResolvedScene,
+  StationaryExchangeRow,
+  VerificationCheckItem,
 } from '../../lib/sceneTypes';
 import { buildSimulatedJwt } from '../../lib/tokenGenerator';
+
+export type Ch6Case = 'dpop-replay-blocked' | 'bearer-replay-breach' | 'dpop-legit-allowed';
 
 export interface Ch6State extends Record<string, unknown> {
   dpopEnabled: boolean;
   attackActive: boolean;
+  replayCase: Ch6Case;
 }
 
 export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
   id: 'ch6-dpop',
   number: 6,
   shortTitle: 'DPoP Proof',
-  title: 'The Bearer Token Flaw & Sender-Constrained Tokens (DPoP)',
+  learnerQuestion: 'What makes a copied access token insufficient?',
+  technicalSubtitle: 'Proof of possession · DPoP (RFC 9449)',
+  timelineLabel: 'RFC 9449 · 2023',
+  timelineSourceUrl: 'https://datatracker.ietf.org/doc/html/rfc9449#section-7',
+  timelineSourceLabel: 'RFC 9449 §7',
+  pathGroup: 'applied',
+  title: 'What makes a copied access token insufficient?',
   subtitle:
-    'Binding tokens cryptographically to the caller’s private key so stolen tokens cannot be replayed.',
+    'Bind the Authorization Server’s access token to a key held only by the caller so stolen tokens cannot be replayed.',
   track: 'security-hardening',
-  trackLabel: 'Security Hardening • Proof of Possession',
+  trackLabel: 'Security Hardening · Proof of Possession',
   implemented: true,
   initialState: {
     dpopEnabled: false,
     attackActive: false,
+    replayCase: 'dpop-replay-blocked',
   },
   steps: [
     {
-      id: 'ch6-step-1',
-      title: '1. Plain Bearer Tokens Act Like Cash',
+      id: 'ch6-beat-1',
+      title: 'What happens if someone copies a plain bearer token?',
       explanation:
-        'By default, OAuth Access Tokens are bearer credentials ("whoever bears it, spends it"). payments-cli mints a 1-hour Bearer JWT and calls payments-api.',
-      architectNote:
-        'Bearer tokens simplified HTTP APIs compared to OAuth 1.0a request signing, at the cost of replay risk whenever tokens leak in logs or proxies.',
+        'The Authorization Server issued a 1-hour plain bearer token to payments-cli. A log scraper copies that string and replays POST /payouts—Payments API cannot tell the thief from the CLI.',
+      primaryActionLabel: 'Bind the token with DPoP',
+      startStill: true,
+      inspectButtonLabel: 'Inspect bearer breach',
+      visibleControlIds: [],
+      audioSrc: '/audio/ch6-b1.mp3',
+      cues: [
+        {
+          id: 'ch6-b1-c1',
+          text: 'Every access token so far has been a bearer token—whoever holds the string can spend it.',
+          highlightNodes: ['dpop-client', 'dpop-resource'],
+          durationMs: 5500,
+        },
+        {
+          id: 'ch6-b1-c2',
+          text: 'The Authorization Server issued a one-hour bearer token to payments-cli. If a proxy or log scraper copies that string and replays it, Payments API returns 200 OK.',
+          highlightNodes: ['dpop-attacker', 'dpop-resource'],
+          highlightEdges: ['dpop-replay-call'],
+          durationMs: 9500,
+        },
+      ],
     },
     {
-      id: 'ch6-step-2',
-      title: '2. Bearer Token Theft & Replay Breach (200 OK!)',
+      id: 'ch6-beat-2',
+      title: 'Two separate signed artifacts: Access Token + DPoP Proof',
       explanation:
-        'An attacker scrapes the 1-hour Bearer Token from a debug log or TLS-terminating proxy and replays it from another host. payments-api responds 200 OK—breach!',
-      architectNote:
-        'Because plain Bearer JWTs contain no cryptographic binding to the legitimate caller’s socket or key, the Resource Server cannot detect the thief.',
+        'payments-cli generates an ephemeral ES256 key pair and signs a per-request DPoP proof. The Authorization Server stamps that public key’s thumbprint (cnf.jkt) into the Access Token it issues.',
+      teachingNote:
+        'Notice two distinct signers: the Authorization Server signs the Access Token (with cnf.jkt); payments-cli signs a fresh DPoP Proof JWT for every HTTP request (htm, htu, ath). Inspect each separately in the Active Exchanges index.',
+      inspectButtonLabel: 'Inspect access token',
+      visibleControlIds: [],
+      audioSrc: '/audio/ch6-b2.mp3',
+      cues: [
+        {
+          id: 'ch6-b2-c1',
+          text: 'DPoP binds the access token to a key held only by payments-cli.',
+          highlightNodes: ['dpop-client'],
+          durationMs: 4500,
+        },
+        {
+          id: 'ch6-b2-c2',
+          text: 'The CLI creates an ephemeral ES256 key pair and signs a per-request DPoP proof. The Authorization Server stamps that public key’s thumbprint into the access token it issues.',
+          highlightNodes: ['dpop-as', 'dpop-client'],
+          highlightEdges: ['dpop-mint'],
+          durationMs: 9500,
+        },
+        {
+          id: 'ch6-b2-c3',
+          text: 'Each API request now carries two separate signed artifacts: the issuer’s access token and the CLI’s fresh request proof.',
+          highlightEdges: ['dpop-legit-call'],
+          durationMs: 7500,
+        },
+      ],
     },
     {
-      id: 'ch6-step-3',
-      title: '3. Enable DPoP (RFC 9449): Bind cnf.jkt Thumbprint',
+      id: 'ch6-beat-3',
+      title: 'Should Payments API execute this replayed payout?',
       explanation:
-        'payments-cli generates an ephemeral ES256 key pair and proves possession at /oauth/token. The Authorization Server stamps the public key’s SHA-256 thumbprint (cnf.jkt) inside the Access Token.',
-      architectNote:
-        'Every API request now includes a fresh per-request DPoP proof JWT signing the HTTP method (htm), URL (htu), and access token hash (ath).',
+        'Valid AS-signed token (cnf.jkt bound to payments-cli) · Attacker lacks the CLI’s ES256 private key',
+      postRevealExplanation:
+        '401 · Payments API refused the replay because the attacker cannot sign a DPoP proof matching cnf.jkt.',
+      prediction: {
+        id: 'ch6-pred-dpop-replay',
+        prompt: '',
+        options: [
+          {
+            id: 'allow',
+            label: 'Allow',
+            isCorrect: false,
+            feedback:
+              'Under RFC 9449 §7, Payments API requires a fresh DPoP proof whose public key thumbprint matches the token’s cnf.jkt binding.',
+          },
+          {
+            id: 'refuse',
+            label: 'Refuse',
+            isCorrect: true,
+            feedback:
+              'Without payments-cli’s non-exportable ES256 private key, the attacker cannot produce a matching DPoP proof—so Payments API refuses with 401.',
+          },
+        ],
+        skipLabel: 'Skip',
+        revealStatePatch: { replayCase: 'dpop-replay-blocked' },
+      },
+      inspectButtonLabel: 'Inspect the checks',
+      inspectDefaultTab: 'credential',
+      tryItButtonLabel: 'Try another case',
+      tryItPrompt:
+        'Switch between a plain bearer replay, a DPoP replay without the private key, and a valid DPoP call from payments-cli.',
+      deferTryItUntilReveal: true,
+      visibleControlIds: ['replayCase'],
+      audioSrc: '/audio/ch6-b3.mp3',
+      revealAudioSrc: '/audio/ch6-b3-reveal.mp3',
+      cues: [
+        {
+          id: 'ch6-b3-c1',
+          text: 'An attacker scrapes the DPoP-bound access token from a proxy log and replays POST payouts to Payments API—without payments-cli’s private key.',
+          highlightNodes: ['dpop-attacker'],
+          highlightEdges: ['dpop-replay-call'],
+          durationMs: 8500,
+        },
+        {
+          id: 'ch6-b3-c2',
+          text: 'Should Payments API execute the payout?',
+          highlightNodes: ['dpop-resource'],
+          durationMs: 3000,
+        },
+      ],
+      revealCues: [
+        {
+          id: 'ch6-b3-r1',
+          text: '401 Unauthorized. Payments API checks that the DPoP proof’s public key matches the token’s cnf.jkt binding and signs this exact HTTP method, URL, and token hash.',
+          highlightNodes: ['dpop-resource'],
+          highlightEdges: ['dpop-replay-call'],
+          durationMs: 9500,
+        },
+        {
+          id: 'ch6-b3-r2',
+          text: 'Without the CLI’s non-exportable private key, the stolen token is useless.',
+          highlightNodes: ['dpop-client'],
+          durationMs: 5000,
+        },
+      ],
     },
     {
-      id: 'ch6-step-4',
-      title: '4. Stolen Token Replay Rejected (401 Key Mismatch)',
+      id: 'ch6-beat-4',
+      title: 'Compare plain bearer vs. DPoP sender-constrained proofs',
       explanation:
-        'The attacker steals the DPoP-bound Access Token again and replays it. Without payments-cli’s non-exportable ES256 private key, the attacker cannot sign a valid proof—401 Unauthorized!',
+        'Toggle DPoP and token theft below to compare how Payments API decides when an attacker replays a copied token.',
+      tryItPrompt: 'Toggle DPoP (RFC 9449) and Steal & replay token.',
+      inspectButtonLabel: 'Inspect exchange',
+      visibleControlIds: ['dpopEnabled', 'attackActive'],
       architectNote:
-        'mTLS (RFC 8705) achieves sender-constraining at the TLS transport layer; DPoP (RFC 9449) achieves it at the HTTP application layer across CDNs and proxies.',
+        'mTLS (RFC 8705) constrains tokens at the TLS transport layer; DPoP (RFC 9449) constrains them at the HTTP application layer across proxies and CDNs.',
+      audioSrc: '/audio/ch6-b4.mp3',
+      cues: [
+        {
+          id: 'ch6-b4-c1',
+          text: 'Toggle between plain bearer tokens and DPoP sender-constrained proofs to compare how Payments API responds when a token leaks.',
+          highlightNodes: ['dpop-resource', 'dpop-attacker'],
+          durationMs: 8000,
+        },
+      ],
     },
   ],
   controls: [
     {
-      id: 'attackActive',
-      type: 'toggle',
-      label: 'Steal & Replay Bearer Token',
-      activeLabel: 'Token Theft Replay Active (Reset)',
-      variant: 'danger',
+      id: 'replayCase',
+      type: 'segmented',
+      label: 'Compare replay outcomes at Payments API',
+      options: [
+        { value: 'dpop-replay-blocked', label: 'DPoP thief (401)' },
+        { value: 'bearer-replay-breach', label: 'Bearer thief (200)' },
+        { value: 'dpop-legit-allowed', label: 'Valid CLI + DPoP (200)' },
+      ],
     },
     {
       id: 'dpopEnabled',
@@ -76,47 +206,65 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       activeLabel: 'DPoP Sender-Binding Active',
       variant: 'accent',
     },
+    {
+      id: 'attackActive',
+      type: 'toggle',
+      label: 'Steal & replay token',
+      activeLabel: 'Replay Attack Active (Reset)',
+      variant: 'danger',
+    },
   ],
   onStepEnter: (stepIndex, prev) => {
     if (stepIndex === 0) {
-      return { ...prev, dpopEnabled: false, attackActive: false };
+      return { ...prev, dpopEnabled: false, attackActive: true, replayCase: 'bearer-replay-breach' };
     }
     if (stepIndex === 1) {
-      return { ...prev, dpopEnabled: false, attackActive: true };
+      return { ...prev, dpopEnabled: true, attackActive: false, replayCase: 'dpop-legit-allowed' };
     }
     if (stepIndex === 2) {
-      return { ...prev, dpopEnabled: true, attackActive: false };
+      return { ...prev, dpopEnabled: true, attackActive: true, replayCase: 'dpop-replay-blocked' };
     }
     return { ...prev, dpopEnabled: true, attackActive: true };
   },
-  resolveScene: (state): ResolvedScene => {
-    const dpopEnabled = Boolean(state.dpopEnabled);
-    const attackActive = Boolean(state.attackActive);
+  resolveScene: (state, stepIndex, meta): ResolvedScene => {
+    const isStep3 = stepIndex === 2;
+    const step3Pending = isStep3 && !meta?.predictionResolved;
 
-    const jktThumbprint = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
+    const replayCase: Ch6Case = isStep3
+      ? state.replayCase === 'bearer-replay-breach' ||
+        state.replayCase === 'dpop-legit-allowed'
+        ? state.replayCase
+        : 'dpop-replay-blocked'
+      : Boolean(state.dpopEnabled)
+        ? Boolean(state.attackActive)
+          ? 'dpop-replay-blocked'
+          : 'dpop-legit-allowed'
+        : Boolean(state.attackActive)
+          ? 'bearer-replay-breach'
+          : 'dpop-legit-allowed';
 
-    const atHeader = {
-      alg: 'RS256',
-      typ: 'at+jwt',
-      kid: 'as-root-2026',
-    };
+    const dpopEnabled =
+      isStep3 ? replayCase !== 'bearer-replay-breach' : Boolean(state.dpopEnabled);
+    const attackActive =
+      isStep3 ? replayCase !== 'dpop-legit-allowed' : Boolean(state.attackActive);
+
+    const jkt = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
+
+    // Artifact 1: Access Token (Signed by Authorization Server!)
+    const atHeader = { alg: 'RS256', typ: 'at+jwt', kid: 'as-root-2026' };
     const atPayload: Record<string, unknown> = {
       iss: 'https://auth.acme.internal',
       sub: 'svc_payments_cli',
       aud: 'https://payments-api.internal',
       scope: 'payouts:execute',
       exp: 1775603600,
-      ...(dpopEnabled
-        ? {
-            cnf: {
-              jkt: jktThumbprint,
-            },
-          }
-        : {}),
+      ...(dpopEnabled ? { cnf: { jkt } } : {}),
     };
-    const rawAccessToken = buildSimulatedJwt(atHeader, atPayload, 'dpop-at');
+    const rawAt = buildSimulatedJwt(atHeader, atPayload, 'dpop-at');
+    const maskedAt = `${rawAt.slice(0, 18)}••••${rawAt.slice(-10)}`;
 
-    const dpopProofHeader = {
+    // Artifact 2: Per-Request DPoP Proof JWT (Signed by payments-cli!)
+    const proofHeader = {
       typ: 'dpop+jwt',
       alg: 'ES256',
       jwk: {
@@ -126,159 +274,238 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         y: '9VE4jf_Ok_o64zbTTlcuNJajHmt6v9TDVrU0CdvGRDA',
       },
     };
-    const dpopProofPayload = {
+    const proofPayload = {
       jti: 'proof_881a2c9e7b11',
       htm: 'POST',
       htu: 'https://payments-api.internal/v1/payouts',
       iat: 1775600125,
       ath: 'fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo',
     };
-    const rawDpopProof = buildSimulatedJwt(
-      dpopProofHeader,
-      dpopProofPayload,
-      'ephemeral-es256'
-    );
+    const rawProof = buildSimulatedJwt(proofHeader, proofPayload, 'cli-es256');
+    const maskedProof = `${rawProof.slice(0, 18)}••••${rawProof.slice(-10)}`;
 
-    const legitimateInspector: InspectorTargetData = {
-      id: dpopEnabled ? 'ch6-legit-dpop' : 'ch6-legit-bearer',
+    // Separate Inspector for Artifact 1: AS-Signed Access Token
+    const accessTokenInspector: InspectorTargetData = {
+      id: `ch6-artifact-at-${dpopEnabled}`,
       kind: 'packet',
-      rfc: dpopEnabled ? 'RFC 9449 (DPoP)' : 'RFC 6750 (Bearer)',
+      rfc: dpopEnabled ? 'RFC 9449 §6 (Bound Access Token)' : 'RFC 6750 (Plain Bearer)',
       title: dpopEnabled
-        ? 'DPoP Sender-Constrained Token + Per-Request Proof'
-        : 'Plain Bearer Access Token (Unbound)',
+        ? 'Artifact 1 · Access Token (signed by Authorization Server)'
+        : 'Plain Bearer Access Token (signed by Authorization Server)',
       subtitle: dpopEnabled
-        ? 'cnf.jkt thumbprint verified against ES256 DPoP proof header'
-        : 'Valid for any caller holding the string for 3600s',
-      summary: dpopEnabled
-        ? 'payments-cli sends Authorization: DPoP <token> alongside a single-use DPoP proof JWT signed by its in-memory ES256 private key.'
-        : 'payments-cli sends Authorization: Bearer <token>. Possession of the token string alone grants full payout authority.',
-      whyItMatters: dpopEnabled
-        ? 'Stolen tokens become worthless without the caller’s non-exportable private key.'
-        : 'Any log aggregator, crash dump, or middlebox that sees this string can spend it.',
-      http: {
-        method: 'POST',
-        url: 'https://payments-api.internal/v1/payouts',
-        headers: dpopEnabled
-          ? {
-              Host: 'payments-api.internal',
-              Authorization: `DPoP ${rawAccessToken.slice(0, 44)}...`,
-              DPoP: `${rawDpopProof.slice(0, 48)}...`,
-            }
-          : {
-              Host: 'payments-api.internal',
-              Authorization: `Bearer ${rawAccessToken.slice(0, 44)}...`,
-            },
-        responseStatus: '200 OK',
-        responseBody: {
-          payout_status: 'executed',
-          proof_of_possession: dpopEnabled ? 'verified_es256_jkt' : 'none',
-        },
-      },
-      token: {
-        rawToken: dpopEnabled ? rawDpopProof : rawAccessToken,
-        tokenTypeLabel: dpopEnabled
-          ? 'Access Token cnf.jkt + DPoP Proof Claims'
-          : 'Plain Bearer JWT (No cnf Claim)',
-        header: dpopEnabled ? dpopProofHeader : atHeader,
-        payload: dpopEnabled
-          ? { ...atPayload, dpop_proof: dpopProofPayload }
-          : atPayload,
-        claimAnnotations: dpopEnabled
-          ? [
-              {
-                claim: 'cnf',
-                label: 'Confirmation JWK Thumbprint (cnf.jkt)',
-                whyItMatters:
-                  'Cryptographically pins the Access Token to payments-cli’s ES256 public key.',
-                highlight: 'good',
-              },
-              {
-                claim: 'dpop_proof',
-                label: 'Per-Request Proof (htm + htu + ath)',
-                whyItMatters:
-                  'Binds the signature to this exact HTTP verb, URL, timestamp, and access token hash.',
-                highlight: 'good',
-              },
-            ]
-          : [
-              {
-                claim: 'exp',
-                label: '1-Hour Replay Window',
-                whyItMatters:
-                  'Without a cnf key binding, anyone who copies this token can replay it until exp.',
-                highlight: 'danger',
-              },
-            ],
-      },
-    };
-
-    const replayInspector: InspectorTargetData = {
-      id: dpopEnabled ? 'ch6-replay-blocked' : 'ch6-replay-breach',
-      kind: 'packet',
-      rfc: dpopEnabled ? 'RFC 9449 §7.1' : 'RFC 6750 Threat',
-      title: dpopEnabled
-        ? '401 Unauthorized — Stolen Token Replay Blocked!'
-        : '200 OK Breach — Stolen Bearer Token Replayed!',
-      subtitle: dpopEnabled
-        ? 'Attacker lacks ES256 private key matching cnf.jkt'
-        : 'Resource Server cannot distinguish thief from payments-cli',
-      summary: dpopEnabled
-        ? 'The attacker scraped the Access Token from a proxy log, but cannot forge an ES256 signature matching cnf.jkt. payments-api rejects the call at the edge.'
-        : 'The attacker copied the Bearer Token string from a log file and called POST /v1/payouts from an external host—succeeding immediately.',
+        ? 'Stamps cnf.jkt binding to payments-cli’s ES256 public key'
+        : 'Unbound bearer token — no cnf.jkt key confirmation',
+      senderLabel: 'Authorization Server',
+      receiverLabel: 'Payments API (via CLI)',
+      verdictLabel: dpopEnabled ? 'Key-bound (cnf.jkt)' : 'Unbound bearer',
+      verdictTone: dpopEnabled ? 'allowed' : 'pending',
+      verdictSentence: dpopEnabled
+        ? 'The Authorization Server signed this Access Token and stamped payments-cli’s public key thumbprint into cnf.jkt.'
+        : 'The Authorization Server signed this plain bearer token without any caller key binding.',
+      summary:
+        'Keep the two signers distinct: the Authorization Server issues and signs this Access Token; payments-cli signs the separate DPoP Proof header.',
       whyItMatters:
-        'Sender-constrained tokens turn credential exfiltration from an instant breach into a dead end.',
-      http: {
-        method: 'POST',
-        url: 'https://payments-api.internal/v1/payouts',
-        headers: dpopEnabled
-          ? {
-              Host: 'payments-api.internal',
-              Authorization: `DPoP ${rawAccessToken.slice(0, 44)}...`,
-              DPoP: '<forged-with-wrong-attacker-key>',
-            }
-          : {
-              Host: 'payments-api.internal',
-              Authorization: `Bearer ${rawAccessToken.slice(0, 44)}...`,
-            },
-        responseStatus: dpopEnabled
-          ? '401 Unauthorized (invalid_dpop_proof)'
-          : '200 OK (UNAUTHORIZED PAYOUT EXECUTED!)',
-        responseBody: dpopEnabled
-          ? {
-              error: 'invalid_dpop_proof',
-              detail: 'JWK thumbprint does not match token cnf.jkt',
-            }
-          : {
-              payout_status: 'drained_to_attacker',
-              reason: 'Valid bearer signature + unexpired exp',
-            },
-      },
+        'Because cnf.jkt is signed inside the Access Token by the Authorization Server, an attacker cannot replace it with their own key.',
       token: {
-        rawToken: rawAccessToken,
-        tokenTypeLabel: dpopEnabled
-          ? 'Stolen DPoP-Bound Token (Unusable Alone)'
-          : 'Stolen Plain Bearer Token (Spendable Cash)',
+        rawToken: rawAt,
+        maskedToken: maskedAt,
+        isExampleData: true,
+        tokenTypeLabel: 'Access Token (Signed by Authorization Server · Example Data)',
         header: atHeader,
         payload: atPayload,
         claimAnnotations: dpopEnabled
           ? [
               {
                 claim: 'cnf',
-                label: 'Thumbprint Mismatch Blocks Thief',
+                label: 'Key Thumbprint Binding',
                 whyItMatters:
-                  'Attacker’s key thumbprint ≠ 0ZcOCORZ... stamped in cnf.jkt, triggering instant 401 rejection.',
+                  'Pins this Access Token to payments-cli’s ES256 public key thumbprint (jkt).',
                 highlight: 'good',
               },
             ]
           : [
               {
-                claim: 'scope',
-                label: 'Full Payout Scope Hijacked',
-                whyItMatters:
-                  'Plain bearer tokens grant payouts:execute to whoever transmits the string.',
+                claim: 'exp',
+                label: '1-Hour Unbound Window',
+                whyItMatters: 'Anyone who copies this token can replay it until exp.',
                 highlight: 'danger',
               },
             ],
+      },
+    };
+
+    // Separate Inspector for Artifact 2: CLI-Signed DPoP Proof
+    const dpopProofInspector: InspectorTargetData = {
+      id: 'ch6-artifact-proof',
+      kind: 'packet',
+      rfc: 'RFC 9449 §4.2 (DPoP Proof)',
+      title: 'Artifact 2 · Per-Request DPoP Proof (signed by payments-cli)',
+      subtitle: 'Fresh ES256 proof binding HTTP method, URL, and access token hash',
+      senderLabel: 'payments-cli (ES256 Key)',
+      receiverLabel: 'Payments API',
+      verdictLabel: 'Proof signed by CLI',
+      verdictTone: 'info',
+      verdictSentence:
+        'payments-cli signs a fresh dpop+jwt header for each HTTP request using its non-exportable ES256 private key.',
+      summary:
+        'The DPoP proof proves live possession of the private key corresponding to cnf.jkt AND binds this exact POST /v1/payouts request.',
+      whyItMatters:
+        'Even if a single DPoP proof is logged, htm, htu, ath, and iat/jti prevent replaying it to another endpoint or token.',
+      token: {
+        rawToken: rawProof,
+        maskedToken: maskedProof,
+        isExampleData: true,
+        tokenTypeLabel: 'DPoP Proof JWT (Signed by payments-cli · Example Data)',
+        header: proofHeader,
+        payload: proofPayload,
+        claimAnnotations: [
+          {
+            claim: 'htm',
+            label: 'Bound HTTP Method',
+            whyItMatters: 'Locks this proof strictly to POST.',
+            highlight: 'good',
+          },
+          {
+            claim: 'htu',
+            label: 'Bound Target URL',
+            whyItMatters: 'Locks this proof strictly to https://payments-api.internal/v1/payouts.',
+            highlight: 'good',
+          },
+          {
+            claim: 'ath',
+            label: 'SHA-256 Access Token Hash',
+            whyItMatters: 'Cryptographically links this DPoP proof to this specific Access Token.',
+            highlight: 'good',
+          },
+        ],
+      },
+    };
+
+    const isBlockedByDpop = attackActive && dpopEnabled && !step3Pending;
+    const isBearerBreach = attackActive && !dpopEnabled;
+
+    const rfc9449Checks: VerificationCheckItem[] = [
+      {
+        id: 'dpop-c1',
+        label: '1. Verify AS Access Token signature & expiry',
+        detail: 'Access Token is validly signed by auth.acme.internal and unexpired.',
+        status: 'pass',
+      },
+      {
+        id: 'dpop-c2',
+        label: '2. Verify DPoP Proof ES256 signature & jwk',
+        detail: isBlockedByDpop
+          ? 'FAILED: attacker lacks payments-cli’s ES256 private key.'
+          : 'Valid ES256 proof signed by caller.',
+        status: isBlockedByDpop ? 'fail' : 'pass',
+      },
+      {
+        id: 'dpop-c3',
+        label: '3. Match proof JWK thumbprint == token cnf.jkt',
+        detail: isBlockedByDpop
+          ? 'FAILED: attacker key thumbprint does not match cnf.jkt (0ZcOCORZ…).'
+          : 'Public key thumbprint matches cnf.jkt stamped by Authorization Server.',
+        status: isBlockedByDpop ? 'fail' : 'pass',
+      },
+      {
+        id: 'dpop-c4',
+        label: '4. Verify request details (htm, htu, ath, iat)',
+        detail: isBlockedByDpop
+          ? 'Rejected — proof binding failed.'
+          : 'Matches POST, /v1/payouts, and SHA-256 hash of Access Token.',
+        status: isBlockedByDpop ? 'fail' : 'pass',
+      },
+    ];
+
+    const replayVerdictLabel = step3Pending
+      ? 'Awaiting decision'
+      : isBlockedByDpop
+        ? '401 · Refused'
+        : isBearerBreach
+          ? '200 · Breach'
+          : '200 · Allowed';
+
+    const replayInspector: InspectorTargetData = {
+      id: `ch6-decision-${replayCase}-${step3Pending}`,
+      kind: 'packet',
+      rfc: dpopEnabled ? 'RFC 9449 §7' : 'RFC 6750 Threat',
+      title: step3Pending
+        ? 'Copied DPoP-bound token presented by attacker'
+        : isBlockedByDpop
+          ? 'Payments API refused replay (401 · Key mismatch)'
+          : isBearerBreach
+            ? 'Payments API allowed stolen bearer replay (200 · Breach)'
+            : 'Payments API verified DPoP proof & allowed payout (200)',
+      subtitle: dpopEnabled
+        ? 'Authorization: DPoP <AS token> + DPoP: <CLI proof>'
+        : 'Authorization: Bearer <AS token> (no proof of possession)',
+      senderLabel: attackActive ? 'Attacker (Log Tap)' : 'payments-cli',
+      receiverLabel: 'Payments API',
+      verdictLabel: replayVerdictLabel,
+      verdictTone: step3Pending
+        ? 'pending'
+        : isBlockedByDpop
+          ? 'refused'
+          : isBearerBreach
+            ? 'compromised'
+            : 'allowed',
+      verdictSentence: step3Pending
+        ? 'The attacker replayed payments-cli’s copied DPoP-bound token without the CLI’s ES256 private key. Waiting for your decision.'
+        : isBlockedByDpop
+          ? '401 · Payments API refused the replay because the attacker cannot sign a DPoP proof matching cnf.jkt.'
+          : isBearerBreach
+            ? '200 · Breach: Payments API accepted the stolen plain bearer token because it has no key binding.'
+            : '200 · Payments API matched the CLI’s ES256 DPoP proof to cnf.jkt and executed POST /v1/payouts.',
+      summary: dpopEnabled
+        ? 'Payments API verifies BOTH the Authorization Server’s Access Token and the caller’s per-request DPoP proof.'
+        : 'Without proof of possession, a copied bearer token acts like cash for its entire 1-hour lifetime.',
+      whyItMatters:
+        'Sender-constrained tokens turn token theft from a breach into a 401 refusal.',
+      http: {
+        method: 'POST',
+        url: 'https://payments-api.internal/v1/payouts',
+        headers: dpopEnabled
+          ? {
+              Host: 'payments-api.internal',
+              Authorization: `DPoP ${rawAt}`,
+              DPoP: attackActive ? '<missing-or-wrong-key-proof>' : rawProof,
+            }
+          : {
+              Host: 'payments-api.internal',
+              Authorization: `Bearer ${rawAt}`,
+            },
+        maskedHeaders: dpopEnabled
+          ? {
+              Host: 'payments-api.internal',
+              Authorization: `DPoP ${maskedAt}`,
+              DPoP: attackActive ? '<missing-or-wrong-key-proof>' : maskedProof,
+            }
+          : {
+              Host: 'payments-api.internal',
+              Authorization: `Bearer ${maskedAt}`,
+            },
+        responseStatus: step3Pending
+          ? 'Awaiting decision'
+          : isBlockedByDpop
+            ? '401 Unauthorized (invalid_dpop_proof)'
+            : isBearerBreach
+              ? '200 OK (Unauthorized payout executed!)'
+              : '200 OK',
+        transportNote: 'Simulated application-layer HTTP over TLS (example data).',
+      },
+      token: {
+        rawToken: rawAt,
+        maskedToken: maskedAt,
+        isExampleData: true,
+        tokenTypeLabel: 'AS-Signed Access Token Checked by Payments API (Example Data)',
+        header: atHeader,
+        payload: atPayload,
+        verificationChecks: dpopEnabled && !step3Pending ? rfc9449Checks : undefined,
+        receiverRecordsLabel: 'Receiver Checks at Payments API',
+        receiverRecords: {
+          expected_scheme: dpopEnabled ? 'DPoP (requires matching ES256 proof)' : 'Bearer (string possession only)',
+          token_bound_thumbprint: dpopEnabled ? jkt : 'none',
+        },
       },
     };
 
@@ -287,52 +514,49 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         id: 'dpop-client',
         role: 'client',
         label: 'payments-cli',
-        subtitle: dpopEnabled ? 'Signs per-call DPoP JWT' : 'Sends plain Bearer',
+        subtitle: dpopEnabled ? 'Signs per-call DPoP JWT' : 'Uses plain Bearer',
         x: 165,
         y: 270,
-        badge: dpopEnabled ? 'DPoP BOUND' : 'BEARER CALLER',
+        badge: dpopEnabled ? 'DPoP CALLER' : 'BEARER CALLER',
         status: 'active',
         vault: dpopEnabled
-          ? {
-              label: 'ES256 Key Pair',
-              locked: true,
-              signingActive: true,
-            }
+          ? { label: 'ES256 Key Pair', locked: true, signingActive: true }
           : undefined,
-        inspector: legitimateInspector,
+        inspector: dpopEnabled ? dpopProofInspector : accessTokenInspector,
       },
       {
         id: 'dpop-as',
         role: 'authority',
         label: 'Authorization Server',
-        subtitle: dpopEnabled ? 'Stamps cnf.jkt claim' : 'Mints bearer JWT',
+        subtitle: dpopEnabled ? 'Issues cnf.jkt token' : 'Issues bearer token',
         x: 495,
         y: 130,
-        badge: dpopEnabled ? 'BINDS JWK' : 'BEARER ISSUER',
-        status: 'normal',
+        badge: dpopEnabled ? 'BINDS cnf.jkt' : 'ISSUER',
+        status: stepIndex === 1 ? 'active' : 'normal',
+        inspector: accessTokenInspector,
       },
       {
         id: 'dpop-resource',
         role: 'resource',
-        label: 'payments-api',
-        subtitle: dpopEnabled ? 'Checks JWT + DPoP jkt' : 'Checks JWT sig only',
+        label: 'Payments API',
+        subtitle: dpopEnabled ? 'Checks token + DPoP proof' : 'Checks JWT sig only',
         x: 835,
         y: 270,
-        badge:
-          attackActive && !dpopEnabled
-            ? '200 OK BREACH!'
-            : attackActive && dpopEnabled
-              ? '401 SHIELDED'
-              : dpopEnabled
-                ? 'DPoP VERIFIER'
-                : 'BEARER API',
-        status:
-          attackActive && !dpopEnabled
+        badge: step3Pending
+          ? 'AWAITING DECISION'
+          : isBearerBreach
+            ? '200 · BREACH'
+            : isBlockedByDpop
+              ? '401 · REFUSED'
+              : '200 · ALLOWED',
+        status: step3Pending
+          ? 'active'
+          : isBearerBreach
             ? 'compromised'
-            : dpopEnabled
-              ? 'verified'
-              : 'active',
-        inspector: attackActive ? replayInspector : legitimateInspector,
+            : isBlockedByDpop
+              ? 'blocked'
+              : 'verified',
+        inspector: replayInspector,
       },
       {
         id: 'dpop-attacker',
@@ -341,22 +565,24 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         subtitle: attackActive
           ? dpopEnabled
             ? 'Lacks ES256 private key'
-            : 'Replaying stolen bearer'
-          : 'Tapping proxy / CI logs',
+            : 'Replaying copied bearer'
+          : 'Passive log scraper',
         x: 495,
         y: 500,
-        badge:
-          attackActive && dpopEnabled
-            ? '401 REJECTED'
-            : attackActive
-              ? 'REPLAY 200 OK!'
-              : 'PASSIVE TAP',
-        status:
-          attackActive && !dpopEnabled
-            ? 'compromised'
-            : attackActive && dpopEnabled
+        badge: !attackActive
+          ? 'PASSIVE'
+          : step3Pending
+            ? 'REPLAYING TOKEN'
+            : isBlockedByDpop
+              ? '401 · BLOCKED'
+              : '200 · BREACH',
+        status: !attackActive
+          ? 'muted'
+          : step3Pending
+            ? 'active'
+            : isBlockedByDpop
               ? 'blocked'
-              : 'muted',
+              : 'compromised',
         inspector: replayInspector,
       },
     ];
@@ -367,18 +593,17 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         from: 'dpop-client',
         to: 'dpop-as',
         dashed: true,
-        status: 'idle',
-        label: dpopEnabled ? 'Bind ES256 JWK' : 'Mint Bearer',
+        status: stepIndex === 1 ? 'active' : 'idle',
+        label: dpopEnabled ? 'Issue cnf.jkt token' : 'Issue Bearer',
+        inspector: accessTokenInspector,
       },
       {
         id: 'dpop-legit-call',
         from: 'dpop-client',
         to: 'dpop-resource',
-        status: dpopEnabled ? 'verified' : 'active',
-        label: dpopEnabled
-          ? 'DPoP <token> + ES256 Proof'
-          : 'Authorization: Bearer <token>',
-        inspector: legitimateInspector,
+        status: !attackActive || stepIndex === 1 ? 'verified' : 'idle',
+        label: dpopEnabled ? 'AS Token + CLI DPoP Proof' : 'Bearer Token',
+        inspector: dpopEnabled ? dpopProofInspector : accessTokenInspector,
       },
       {
         id: 'dpop-leak-tap',
@@ -386,8 +611,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         to: 'dpop-attacker',
         dashed: true,
         status: attackActive ? 'compromised' : 'mesh-bg',
-        label: attackActive ? 'Scraped Token String' : undefined,
-        inspector: replayInspector,
+        label: attackActive ? 'Copied token string' : undefined,
       },
       {
         id: 'dpop-replay-call',
@@ -395,80 +619,139 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         to: 'dpop-resource',
         status: !attackActive
           ? 'mesh-bg'
-          : dpopEnabled
-            ? 'blocked'
-            : 'compromised',
+          : step3Pending
+            ? 'active'
+            : isBlockedByDpop
+              ? 'blocked'
+              : 'compromised',
         label: !attackActive
           ? undefined
-          : dpopEnabled
-            ? '401 Key Mismatch!'
-            : 'Replay → 200 OK Breach!',
+          : step3Pending
+            ? 'Replayed token (no ES256 key)'
+            : isBlockedByDpop
+              ? '401 · Key mismatch'
+              : '200 · Breach',
         inspector: replayInspector,
       },
     ];
 
-    const packets: PacketSpec[] = [
-      {
+    const packets: PacketSpec[] = [];
+    if (!attackActive || stepIndex === 1) {
+      packets.push({
         id: 'pkt-ch6-legit',
         edgeId: 'dpop-legit-call',
         kind: dpopEnabled ? 'dpop_token' : 'bearer_token',
-        label: dpopEnabled ? 'DPoP + Proof' : 'Bearer JWT',
+        label: dpopEnabled ? 'Token + Proof' : 'Bearer JWT',
         ttlLabel: '1h',
-        status: dpopEnabled ? 'verified' : 'normal',
-        inspector: legitimateInspector,
-      },
-    ];
-
+        status: 'verified',
+        inspector: dpopEnabled ? dpopProofInspector : accessTokenInspector,
+      });
+    }
     if (attackActive) {
       packets.push({
-        id: 'pkt-ch6-replay',
+        id: `pkt-ch6-replay-${replayCase}-${step3Pending}`,
         edgeId: 'dpop-replay-call',
         kind: dpopEnabled ? 'dpop_token' : 'bearer_token',
-        label: dpopEnabled ? 'No PrivKey (401)' : 'Stolen Bearer!',
+        label: dpopEnabled ? 'No PrivKey' : 'Copied Bearer',
         ttlLabel: '1h',
-        status: dpopEnabled ? 'blocked' : 'compromised',
-        delay: 0.35,
+        status: step3Pending
+          ? 'normal'
+          : isBlockedByDpop
+            ? 'blocked'
+            : 'compromised',
         inspector: replayInspector,
       });
     }
+
+    const exchanges: StationaryExchangeRow[] =
+      stepIndex === 1
+        ? [
+            {
+              id: 'ex-ch6-at',
+              edgeId: 'dpop-mint',
+              sender: 'Auth Server',
+              receiver: 'payments-cli',
+              operation: 'Access Token (cnf.jkt)',
+              verdictLabel: 'Signed by AS',
+              verdictTone: 'allowed',
+              inspector: accessTokenInspector,
+            },
+            {
+              id: 'ex-ch6-proof',
+              edgeId: 'dpop-legit-call',
+              sender: 'payments-cli',
+              receiver: 'Payments API',
+              operation: 'DPoP Proof (htm/htu/ath)',
+              verdictLabel: 'Signed by CLI',
+              verdictTone: 'info',
+              inspector: dpopProofInspector,
+            },
+          ]
+        : [
+            {
+              id: `ex-ch6-replay-${replayCase}-${step3Pending}`,
+              edgeId: attackActive ? 'dpop-replay-call' : 'dpop-legit-call',
+              sender: attackActive ? 'Attacker' : 'payments-cli',
+              receiver: 'Payments API',
+              operation: 'POST /v1/payouts',
+              verdictLabel: replayVerdictLabel,
+              verdictTone: step3Pending
+                ? 'pending'
+                : isBlockedByDpop
+                  ? 'refused'
+                  : isBearerBreach
+                    ? 'compromised'
+                    : 'allowed',
+              inspector: replayInspector,
+            },
+          ];
 
     return {
       nodes,
       edges,
       packets,
+      exchanges,
       metrics: [
         {
-          label: 'Token Mode',
+          label: 'Protection',
           value: dpopEnabled ? 'DPoP (RFC 9449)' : 'Plain Bearer',
           tone: dpopEnabled ? 'good' : 'warn',
         },
         {
-          label: 'Stolen Token Replay',
-          value: !attackActive
-            ? 'Idle'
-            : dpopEnabled
-              ? '401 Blocked (Key Mismatch)'
-              : '200 OK (Breach!)',
-          tone: !attackActive
-            ? 'neutral'
-            : dpopEnabled
-              ? 'good'
-              : 'danger',
+          label: 'Payments Verdict',
+          value: replayVerdictLabel,
+          tone: step3Pending
+            ? 'warn'
+            : isBlockedByDpop || isBearerBreach
+              ? 'danger'
+              : 'good',
         },
       ],
-      canvasBanner:
-        attackActive && !dpopEnabled
-          ? {
-              text: 'BREACH: STOLEN BEARER TOKEN REPLAYED FOR 200 OK!',
-              tone: 'danger',
-            }
-          : attackActive && dpopEnabled
-            ? {
-                text: 'SHIELDED: 401 UNAUTHORIZED — THIEF LACKS ES256 PRIVATE KEY',
-                tone: 'good',
-              }
-            : undefined,
-      defaultInspector: attackActive ? replayInspector : legitimateInspector,
+      focusedMiniScene: {
+        title: isStep3 ? 'Replay check at Payments API' : 'DPoP proof of possession',
+        actors: [
+          {
+            label: attackActive ? 'Attacker' : 'payments-cli',
+            role: attackActive ? 'attacker' : 'client',
+            badge: dpopEnabled && attackActive ? 'No ES256 key' : 'Caller',
+          },
+          {
+            label: 'Payments API',
+            role: 'resource',
+            badge: replayVerdictLabel,
+          },
+        ],
+        arrowLabel: dpopEnabled ? 'DPoP-bound token replay' : 'Plain bearer replay',
+        verdictLabel: replayVerdictLabel,
+        verdictTone: step3Pending
+          ? 'pending'
+          : isBlockedByDpop
+            ? 'refused'
+            : isBearerBreach
+              ? 'compromised'
+              : 'allowed',
+      },
+      defaultInspector: exchanges[0]?.inspector ?? replayInspector,
     };
   },
 };

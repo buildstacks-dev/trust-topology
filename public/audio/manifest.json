@@ -1,0 +1,656 @@
+{
+  "ch1-b1": {
+    "clipId": "ch1-b1",
+    "durationSec": 15.62,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 4.78
+      },
+      {
+        "startSec": 4.78,
+        "endSec": 8.86
+      },
+      {
+        "startSec": 8.86,
+        "endSec": 15.62
+      }
+    ]
+  },
+  "ch1-b2": {
+    "clipId": "ch1-b2",
+    "durationSec": 18.79,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 4.25
+      },
+      {
+        "startSec": 4.25,
+        "endSec": 8.93
+      },
+      {
+        "startSec": 8.93,
+        "endSec": 18.79
+      }
+    ]
+  },
+  "ch1-b3": {
+    "clipId": "ch1-b3",
+    "durationSec": 20.76,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 9.42
+      },
+      {
+        "startSec": 9.42,
+        "endSec": 15.72
+      },
+      {
+        "startSec": 15.72,
+        "endSec": 20.76
+      }
+    ]
+  },
+  "ch1-b3-reveal": {
+    "clipId": "ch1-b3-reveal",
+    "durationSec": 12.65,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 5.61
+      },
+      {
+        "startSec": 5.61,
+        "endSec": 12.65
+      }
+    ]
+  },
+  "ch1-b4": {
+    "clipId": "ch1-b4",
+    "durationSec": 17.5,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 5.05
+      },
+      {
+        "startSec": 5.05,
+        "endSec": 7.89
+      },
+      {
+        "startSec": 7.89,
+        "endSec": 17.5
+      }
+    ]
+  },
+  "ch1-b5": {
+    "clipId": "ch1-b5",
+    "durationSec": 19.27,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.03
+      },
+      {
+        "startSec": 7.03,
+        "endSec": 19.27
+      }
+    ]
+  },
+  "ch2-b1": {
+    "clipId": "ch2-b1",
+    "durationSec": 19.75,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.52
+      },
+      {
+        "startSec": 6.52,
+        "endSec": 15.38
+      },
+      {
+        "startSec": 15.38,
+        "endSec": 19.75
+      }
+    ]
+  },
+  "ch2-b2": {
+    "clipId": "ch2-b2",
+    "durationSec": 24.96,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 11.81
+      },
+      {
+        "startSec": 11.81,
+        "endSec": 18.46
+      },
+      {
+        "startSec": 18.46,
+        "endSec": 24.96
+      }
+    ]
+  },
+  "ch2-b3": {
+    "clipId": "ch2-b3",
+    "durationSec": 15.41,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.93
+      },
+      {
+        "startSec": 6.93,
+        "endSec": 15.41
+      }
+    ]
+  },
+  "ch2-b4": {
+    "clipId": "ch2-b4",
+    "durationSec": 15.26,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 3.45
+      },
+      {
+        "startSec": 3.45,
+        "endSec": 13.08
+      },
+      {
+        "startSec": 13.08,
+        "endSec": 15.26
+      }
+    ]
+  },
+  "ch2-b4-reveal": {
+    "clipId": "ch2-b4-reveal",
+    "durationSec": 17.81,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.45
+      },
+      {
+        "startSec": 6.45,
+        "endSec": 17.81
+      }
+    ]
+  },
+  "ch2-b5": {
+    "clipId": "ch2-b5",
+    "durationSec": 22.49,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 8.21
+      },
+      {
+        "startSec": 8.21,
+        "endSec": 22.49
+      }
+    ]
+  },
+  "ch3-b1": {
+    "clipId": "ch3-b1",
+    "durationSec": 16.01,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.63
+      },
+      {
+        "startSec": 7.63,
+        "endSec": 16.01
+      }
+    ]
+  },
+  "ch3-b2": {
+    "clipId": "ch3-b2",
+    "durationSec": 26.21,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 5.84
+      },
+      {
+        "startSec": 5.84,
+        "endSec": 18.45
+      },
+      {
+        "startSec": 18.45,
+        "endSec": 26.21
+      }
+    ]
+  },
+  "ch3-b3": {
+    "clipId": "ch3-b3",
+    "durationSec": 18.58,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.53
+      },
+      {
+        "startSec": 7.53,
+        "endSec": 18.58
+      }
+    ]
+  },
+  "ch3-b4": {
+    "clipId": "ch3-b4",
+    "durationSec": 15.19,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.35
+      },
+      {
+        "startSec": 6.35,
+        "endSec": 12.09
+      },
+      {
+        "startSec": 12.09,
+        "endSec": 15.19
+      }
+    ]
+  },
+  "ch3-b4-reveal": {
+    "clipId": "ch3-b4-reveal",
+    "durationSec": 16.06,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 8.28
+      },
+      {
+        "startSec": 8.28,
+        "endSec": 16.06
+      }
+    ]
+  },
+  "ch3-b5": {
+    "clipId": "ch3-b5",
+    "durationSec": 10.61,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 10.61
+      }
+    ]
+  },
+  "ch4-b1": {
+    "clipId": "ch4-b1",
+    "durationSec": 23.69,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.55
+      },
+      {
+        "startSec": 6.55,
+        "endSec": 18.29
+      },
+      {
+        "startSec": 18.29,
+        "endSec": 23.69
+      }
+    ]
+  },
+  "ch4-b2": {
+    "clipId": "ch4-b2",
+    "durationSec": 10.58,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.93
+      },
+      {
+        "startSec": 6.93,
+        "endSec": 10.58
+      }
+    ]
+  },
+  "ch4-b2-reveal": {
+    "clipId": "ch4-b2-reveal",
+    "durationSec": 18.22,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.1
+      },
+      {
+        "startSec": 7.1,
+        "endSec": 18.22
+      }
+    ]
+  },
+  "ch4-b3": {
+    "clipId": "ch4-b3",
+    "durationSec": 16.49,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 10.33
+      },
+      {
+        "startSec": 10.33,
+        "endSec": 16.49
+      }
+    ]
+  },
+  "ch4-b4": {
+    "clipId": "ch4-b4",
+    "durationSec": 18.17,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.61
+      },
+      {
+        "startSec": 6.61,
+        "endSec": 18.17
+      }
+    ]
+  },
+  "ch4-b5": {
+    "clipId": "ch4-b5",
+    "durationSec": 15.7,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 15.7
+      }
+    ]
+  },
+  "ch5-b1": {
+    "clipId": "ch5-b1",
+    "durationSec": 26.5,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 8.86
+      },
+      {
+        "startSec": 8.86,
+        "endSec": 17.28
+      },
+      {
+        "startSec": 17.28,
+        "endSec": 26.5
+      }
+    ]
+  },
+  "ch5-b2": {
+    "clipId": "ch5-b2",
+    "durationSec": 21.36,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.76
+      },
+      {
+        "startSec": 6.76,
+        "endSec": 21.36
+      }
+    ]
+  },
+  "ch5-b3": {
+    "clipId": "ch5-b3",
+    "durationSec": 17.69,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.43
+      },
+      {
+        "startSec": 6.43,
+        "endSec": 11.99
+      },
+      {
+        "startSec": 11.99,
+        "endSec": 17.69
+      }
+    ]
+  },
+  "ch5-b3-reveal": {
+    "clipId": "ch5-b3-reveal",
+    "durationSec": 10.22,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 10.22
+      }
+    ]
+  },
+  "ch5-b4": {
+    "clipId": "ch5-b4",
+    "durationSec": 11.62,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 11.62
+      }
+    ]
+  },
+  "ch5-b5": {
+    "clipId": "ch5-b5",
+    "durationSec": 14.83,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 14.83
+      }
+    ]
+  },
+  "ch6-b1": {
+    "clipId": "ch6-b1",
+    "durationSec": 19.32,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.8
+      },
+      {
+        "startSec": 6.8,
+        "endSec": 19.32
+      }
+    ]
+  },
+  "ch6-b2": {
+    "clipId": "ch6-b2",
+    "durationSec": 28.63,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 5.07
+      },
+      {
+        "startSec": 5.07,
+        "endSec": 18.98
+      },
+      {
+        "startSec": 18.98,
+        "endSec": 28.63
+      }
+    ]
+  },
+  "ch6-b3": {
+    "clipId": "ch6-b3",
+    "durationSec": 13.42,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 10.51
+      },
+      {
+        "startSec": 10.51,
+        "endSec": 13.42
+      }
+    ]
+  },
+  "ch6-b3-reveal": {
+    "clipId": "ch6-b3-reveal",
+    "durationSec": 19.51,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 13.37
+      },
+      {
+        "startSec": 13.37,
+        "endSec": 19.51
+      }
+    ]
+  },
+  "ch6-b4": {
+    "clipId": "ch6-b4",
+    "durationSec": 9.02,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 9.02
+      }
+    ]
+  },
+  "ch7-b1": {
+    "clipId": "ch7-b1",
+    "durationSec": 20.04,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 9.0
+      },
+      {
+        "startSec": 9.0,
+        "endSec": 20.04
+      }
+    ]
+  },
+  "ch7-b2": {
+    "clipId": "ch7-b2",
+    "durationSec": 24.29,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.82
+      },
+      {
+        "startSec": 7.82,
+        "endSec": 24.29
+      }
+    ]
+  },
+  "ch7-b3": {
+    "clipId": "ch7-b3",
+    "durationSec": 14.54,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 9.48
+      },
+      {
+        "startSec": 9.48,
+        "endSec": 14.54
+      }
+    ]
+  },
+  "ch7-b3-reveal": {
+    "clipId": "ch7-b3-reveal",
+    "durationSec": 15.55,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.11
+      },
+      {
+        "startSec": 6.11,
+        "endSec": 15.55
+      }
+    ]
+  },
+  "ch7-b4": {
+    "clipId": "ch7-b4",
+    "durationSec": 21.36,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 12.88
+      },
+      {
+        "startSec": 12.88,
+        "endSec": 21.36
+      }
+    ]
+  },
+  "ch8-b1": {
+    "clipId": "ch8-b1",
+    "durationSec": 22.97,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.53
+      },
+      {
+        "startSec": 7.53,
+        "endSec": 22.97
+      }
+    ]
+  },
+  "ch8-b2": {
+    "clipId": "ch8-b2",
+    "durationSec": 23.4,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 10.99
+      },
+      {
+        "startSec": 10.99,
+        "endSec": 23.4
+      }
+    ]
+  },
+  "ch8-b3": {
+    "clipId": "ch8-b3",
+    "durationSec": 12.98,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.69
+      },
+      {
+        "startSec": 7.69,
+        "endSec": 12.98
+      }
+    ]
+  },
+  "ch8-b3-reveal": {
+    "clipId": "ch8-b3-reveal",
+    "durationSec": 23.18,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 8.41
+      },
+      {
+        "startSec": 8.41,
+        "endSec": 23.18
+      }
+    ]
+  },
+  "ch8-b4": {
+    "clipId": "ch8-b4",
+    "durationSec": 9.91,
+    "cues": [
+      {
+        "startSec": 0.0,
+        "endSec": 9.91
+      }
+    ]
+  }
+}

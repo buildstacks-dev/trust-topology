@@ -5,80 +5,290 @@ import type {
   InspectorTargetData,
   PacketSpec,
   ResolvedScene,
+  StationaryExchangeRow,
+  VerificationCheckItem,
 } from '../../lib/sceneTypes';
 import { getVerticalColumnLayout } from '../../lib/geometry';
 import { buildSimulatedJwt, buildStaticApiKey } from '../../lib/tokenGenerator';
-import { getClientName, getServiceName } from './sharedNames';
+import { getClientName, getServiceName, toHostSlug } from './sharedNames';
+
+export type TokenCheckScenario = 'valid' | 'wrong-aud' | 'expired' | 'read-only';
 
 export interface Ch2State extends Record<string, unknown> {
   clients: number;
   services: number;
   authorityEnabled: boolean;
+  tokenScenario: TokenCheckScenario;
 }
 
 export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
   id: 'ch2-trust-triangle',
   number: 2,
-  shortTitle: 'N+M Trust Triangle',
-  title: 'Collapsing N × M Into N + M (The Trust Triangle)',
+  shortTitle: 'Issuers & tokens',
+  learnerQuestion: 'What changes when services trust one issuer?',
+  technicalSubtitle: 'Authorization servers · Signed access tokens (RFC 9068)',
+  timelineLabel: 'Historical example · Kerberos at MIT, 1988',
+  timelineSourceUrl: 'https://web.mit.edu/kerberos/www/dialogue.html',
+  timelineSourceLabel: 'MIT Kerberos Dialogue',
+  pathGroup: 'foundations',
+  v2Pilot: true,
+  title: 'What changes when services trust one issuer?',
   subtitle:
-    'Separating Authentication from Authorization with one Central Authority.',
+    'Collapse pairwise secrets into issuer trust relationships, and trace how a receiver decides whether to accept a token.',
   track: 'foundations',
-  trackLabel: 'Foundations • Architectural Breakthrough',
+  trackLabel: 'Foundations · Trusted Third Party',
   implemented: true,
   initialState: {
-    clients: 6,
-    services: 6,
+    clients: 3,
+    services: 4,
     authorityEnabled: false,
+    tokenScenario: 'wrong-aud',
   },
   steps: [
     {
-      id: 'ch2-step-1',
-      title: '1. The Tangled N × M Baseline',
+      id: 'ch2-beat-1',
+      title: 'What if callers proved identity in one place?',
       explanation:
-        'Start with 6 clients × 6 services = 36 pairwise secrets. Click "Introduce Authorization Server" (or press Next) to watch a single central authority collapse the spiderweb.',
+        'Inventory required 3 new keys yesterday (12 total) and Shipping joins next week, so follow Checkout as its first stop becomes a central issuer.',
+      primaryActionLabel: 'Introduce Authorization Server',
+      startStill: true,
+      visibleControlIds: [],
       architectNote:
-        'This exact topological collapse underpins Kerberos KDCs (1988), SAML IdPs, OAuth 2.0 Authorization Servers, and cloud workload identity.',
+        'The historical link is Kerberos at MIT (1988), which introduced a trusted third party. This chapter uses modern signed JWTs and public-key verification (JWKS) to illustrate the same architectural shift.',
+      audioSrc: '/audio/ch2-b1.mp3',
+      cues: [
+        {
+          id: 'ch2-b1-c1',
+          text: 'Inventory went live yesterday. Three teams each had to arrange a new key. Next week, Shipping joins.',
+          startSec: 0.0,
+          endSec: 6.52,
+          highlightNodes: ['client-0', 'client-1', 'client-2'],
+          durationMs: 6520,
+        },
+        {
+          id: 'ch2-b1-c2',
+          text: 'You ask the team a different question. What if each caller could prove itself in one place, and Shipping could check who vouched for it?',
+          startSec: 6.52,
+          endSec: 15.38,
+          highlightNodes: ['service-0', 'service-1', 'service-2', 'service-3'],
+          durationMs: 8860,
+        },
+        {
+          id: 'ch2-b1-c3',
+          text: 'Follow Checkout once more. This time, its first stop is the issuer.',
+          startSec: 15.38,
+          endSec: 19.75,
+          highlightNodes: ['client-0'],
+          durationMs: 4370,
+        },
+      ],
     },
     {
-      id: 'ch2-step-2',
-      title: '2. Prove Identity Once (N Links)',
+      id: 'ch2-beat-2',
+      title: 'Checkout proves itself to the issuer',
       explanation:
-        'The mesh snaps into N + M = 12 trust links. Each client registers one credential with the Authorization Server and proves who it is at /oauth/token.',
-      architectNote:
-        'Downstream APIs no longer store client secrets or passwords. Onboarding a new client touches only the Authorization Server.',
+        '12 pairwise secrets collapse into 7 configured trust relationships: 3 caller registrations on the left and 4 services trusting one issuer on the right.',
+      teachingNote:
+        'Trade-off: central issuance removes per-caller secrets from services, but every service now depends on the issuer’s availability and signing-key security.',
+      inspectButtonLabel: 'Inspect exchange',
+      visibleControlIds: [],
+      audioSrc: '/audio/ch2-b2.mp3',
+      cues: [
+        {
+          id: 'ch2-b2-c1',
+          text: 'Twelve pairwise secrets collapse into seven configured trust relationships: three caller registrations on the left, and four services trusting one issuer on the right.',
+          startSec: 0.0,
+          endSec: 11.81,
+          highlightNodes: ['auth-server'],
+          durationMs: 11810,
+        },
+        {
+          id: 'ch2-b2-c2',
+          text: 'Checkout authenticates once to the Authorization Server instead of holding keys for every API.',
+          startSec: 11.81,
+          endSec: 18.46,
+          highlightNodes: ['client-0', 'auth-server'],
+          highlightEdges: ['spoke-client-0'],
+          durationMs: 6650,
+        },
+        {
+          id: 'ch2-b2-c3',
+          text: 'In return, every service now depends on that issuer’s availability and signing-key security.',
+          startSec: 18.46,
+          endSec: 24.96,
+          highlightNodes: ['auth-server'],
+          durationMs: 6500,
+        },
+      ],
     },
     {
-      id: 'ch2-step-3',
-      title: '3. Central Policy & Short-Lived Minting',
+      id: 'ch2-beat-3',
+      title: 'The issuer signs a short-lived token',
       explanation:
-        'The Authorization Server evaluates central access policy and mints a 1-hour signed JWT Access Token (aud, scope, exp) sealed with its vaulted private key.',
-      architectNote:
-        'Notice the locked RSA Signing Key inside the Authorization Server: it signs tokens locally and never leaves the vault.',
+        'The Authorization Server checks central policy and signs a short-lived token with its vaulted private key. Services only need the issuer’s public keys to verify signatures later.',
+      inspectButtonLabel: 'Inspect exchange',
+      visibleControlIds: [],
+      audioSrc: '/audio/ch2-b3.mp3',
+      cues: [
+        {
+          id: 'ch2-b3-c1',
+          text: 'The Authorization Server checks central policy and signs a short-lived token using its private key.',
+          startSec: 0.0,
+          endSec: 6.93,
+          highlightNodes: ['auth-server'],
+          durationMs: 6930,
+        },
+        {
+          id: 'ch2-b3-c2',
+          text: 'That private key never leaves the issuer’s vault. Services only need the issuer’s public keys to verify signatures later.',
+          startSec: 6.93,
+          endSec: 15.41,
+          highlightNodes: ['auth-server', 'client-0'],
+          highlightEdges: ['mint-return-0'],
+          durationMs: 8480,
+        },
+      ],
     },
     {
-      id: 'ch2-step-4',
-      title: '4. Stateless Signature Verification (+ M Links)',
+      id: 'ch2-beat-4',
+      title: 'Should Orders accept this token?',
+      explanation: 'Issued by Acme · Intended for Ledger · Unexpired',
+      postRevealExplanation:
+        '401 · Orders refused the token because it was issued for Ledger.',
+      prediction: {
+        id: 'ch2-pred-wrong-aud',
+        prompt: '',
+        options: [
+          {
+            id: 'allow',
+            label: 'Allow',
+            isCorrect: false,
+            feedback:
+              'Even with a valid Acme signature and unexpired timestamp, Orders checks who the token was intended for (aud) and refuses tokens meant for Ledger.',
+          },
+          {
+            id: 'refuse',
+            label: 'Refuse',
+            isCorrect: true,
+            feedback:
+              'A valid signature proves Acme signed it—but Orders still checks issuer, intended audience (aud), expiry, and permission before allowing POST /orders.',
+          },
+        ],
+        skipLabel: 'Skip',
+        revealStatePatch: { tokenScenario: 'wrong-aud' },
+      },
+      inspectButtonLabel: 'Inspect the checks',
+      inspectDefaultTab: 'credential',
+      tryItButtonLabel: 'Try another token',
+      tryItPrompt:
+        'Test how Orders API responds to different token claims under RFC 9068 §4.',
+      deferTryItUntilReveal: true,
+      visibleControlIds: ['tokenScenario'],
+      audioSrc: '/audio/ch2-b4.mp3',
+      revealAudioSrc: '/audio/ch2-b4-reveal.mp3',
+      cues: [
+        {
+          id: 'ch2-b4-c1',
+          text: 'Now Checkout calls Orders API to create an order.',
+          startSec: 0.0,
+          endSec: 3.45,
+          highlightNodes: ['client-0'],
+          highlightEdges: ['triangle-call-0-0'],
+          durationMs: 3450,
+        },
+        {
+          id: 'ch2-b4-c2',
+          text: 'Look closely at the token it presents: it was genuinely signed by Acme’s issuer, and it hasn’t expired, but it was issued for Ledger API.',
+          startSec: 3.45,
+          endSec: 13.08,
+          highlightEdges: ['triangle-call-0-0'],
+          durationMs: 9630,
+        },
+        {
+          id: 'ch2-b4-c3',
+          text: 'Should Orders create the order?',
+          startSec: 13.08,
+          endSec: 15.26,
+          highlightNodes: ['service-0'],
+          durationMs: 2180,
+        },
+      ],
+      revealCues: [
+        {
+          id: 'ch2-b4-r1',
+          text: '401 Unauthorized. Orders refused the token because it was issued for Ledger, not Orders.',
+          startSec: 0.0,
+          endSec: 6.45,
+          highlightNodes: ['service-0'],
+          highlightEdges: ['triangle-call-0-0'],
+          durationMs: 6450,
+        },
+        {
+          id: 'ch2-b4-r2',
+          text: 'A valid signature proves who signed the token, but the receiver still checks issuer, intended audience, expiry, and permission before allowing the request.',
+          startSec: 6.45,
+          endSec: 17.81,
+          highlightNodes: ['service-0'],
+          durationMs: 11360,
+        },
+      ],
+    },
+    {
+      id: 'ch2-beat-5',
+      title: 'How does trust scale as services grow?',
       explanation:
-        'The client presents the Bearer Token to the Resource Server. The API verifies only the Authority’s public JWKS signature—zero per-client secret lookup required.',
+        'With one secret per pair, direct trust needs N × M pairwise secrets, while central issuance needs N + M configured trust relationships (N caller registrations + M service issuer configs).',
+      tryItPrompt:
+        'Scale callers and services or switch between Direct Mesh and Central Issuer to compare units.',
+      visibleControlIds: ['authorityEnabled', 'clients', 'services'],
       architectNote:
-        'Residual trade-off: this minted Bearer Token acts like cash for 1 hour—if stolen in transit or logs, anyone can replay it (solved in Chapter 6 with DPoP).',
+        'Two questions carry us forward: how does a human approve a third-party app (Chapter 3), and what happens if someone copies a 1-hour bearer token (Chapter 6)?',
+      audioSrc: '/audio/ch2-b5.mp3',
+      cues: [
+        {
+          id: 'ch2-b5-c1',
+          text: 'In a fully connected system with one secret per pair, direct trust scales as N times M pairwise secrets.',
+          startSec: 0.0,
+          endSec: 8.21,
+          highlightNodes: ['client-0', 'service-0'],
+          durationMs: 8210,
+        },
+        {
+          id: 'ch2-b5-c2',
+          text: 'Central issuance scales as N plus M configured trust relationships. Services stay decoupled from caller lists, while every API still enforces its own audience and permission checks.',
+          startSec: 8.21,
+          endSec: 22.49,
+          highlightNodes: ['auth-server'],
+          durationMs: 14280,
+        },
+      ],
     },
   ],
   controls: [
     {
+      id: 'tokenScenario',
+      type: 'segmented',
+      label: 'Try another token presented to Orders API',
+      options: [
+        { value: 'wrong-aud', label: 'For Ledger (401)' },
+        { value: 'valid', label: 'For Orders (201)' },
+        { value: 'expired', label: 'Expired (401)' },
+        { value: 'read-only', label: 'Read-only (403)' },
+      ],
+    },
+    {
       id: 'authorityEnabled',
       type: 'toggle',
-      label: 'Introduce Authorization Server',
-      activeLabel: 'Authorization Server Active (Toggle N×M)',
+      label: 'Introduce Authorization Server (N + M)',
+      activeLabel: 'Central Issuer Active (Switch to N × M)',
       variant: 'accent',
     },
     {
       id: 'clients',
       type: 'slider',
-      label: 'Clients (N)',
+      label: 'Callers (N)',
       min: 1,
-      max: 20,
+      max: 16,
       step: 1,
     },
     {
@@ -86,39 +296,68 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
       type: 'slider',
       label: 'Services (M)',
       min: 1,
-      max: 20,
+      max: 16,
       step: 1,
     },
   ],
   onStepEnter: (stepIndex, prev) => {
     if (stepIndex === 0) {
-      return { ...prev, authorityEnabled: false };
+      return {
+        ...prev,
+        clients: 3,
+        services: 4,
+        authorityEnabled: false,
+        tokenScenario: 'wrong-aud',
+      };
     }
-    return { ...prev, authorityEnabled: true };
+    if (stepIndex === 3) {
+      // Step 4 starts cleanly on the Ledger token BEFORE the decision!
+      return {
+        ...prev,
+        clients: 3,
+        services: 4,
+        authorityEnabled: true,
+        tokenScenario: 'wrong-aud',
+      };
+    }
+    return {
+      ...prev,
+      clients: stepIndex === 4 ? prev.clients : 3,
+      services: stepIndex === 4 ? prev.services : 4,
+      authorityEnabled: true,
+      tokenScenario: 'valid',
+    };
   },
-  resolveScene: (state, stepIndex): ResolvedScene => {
-    const N = Math.max(1, Math.min(20, Number(state.clients) || 6));
-    const M = Math.max(1, Math.min(20, Number(state.services) || 6));
+  resolveScene: (state, stepIndex, meta): ResolvedScene => {
+    const N = Math.max(1, Math.min(16, Number(state.clients) || 3));
+    const M = Math.max(1, Math.min(16, Number(state.services) || 4));
     const authorityEnabled = Boolean(state.authorityEnabled);
+    const isStep4 = stepIndex === 3;
+    const step4Pending = isStep4 && !meta?.predictionResolved;
+
+    const scenario: TokenCheckScenario = isStep4
+      ? state.tokenScenario === 'valid' ||
+        state.tokenScenario === 'expired' ||
+        state.tokenScenario === 'read-only'
+        ? state.tokenScenario
+        : 'wrong-aud'
+      : 'valid';
 
     const directCount = N * M;
-    const collapsedCount = N + M;
-    const savedPct =
-      directCount > collapsedCount
-        ? Math.round(((directCount - collapsedCount) / directCount) * 100)
-        : 0;
+    const centralCount = N + M;
 
     const clientLayout = getVerticalColumnLayout(N);
     const serviceLayout = getVerticalColumnLayout(M);
 
-    const primaryClient = getClientName(0);
-    const primaryService = getServiceName(0);
+    const checkoutName = getClientName(0);
+    const ordersName = getServiceName(0);
+    const ordersHost = `${toHostSlug(ordersName)}.internal`;
 
     const nodes: ActorNodeSpec[] = [];
     const edges: EdgeSpec[] = [];
     const packets: PacketSpec[] = [];
+    const exchanges: StationaryExchangeRow[] = [];
 
-    // Left Column: N Clients
     for (let i = 0; i < N; i++) {
       const cName = getClientName(i);
       nodes.push({
@@ -128,119 +367,51 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         subtitle:
           clientLayout.density === 'standard'
             ? authorityEnabled
-              ? '1 identity → Auth Server'
-              : `${M} pairwise keys`
+              ? '1 issuer registration'
+              : `${M} pairwise secrets`
             : undefined,
         x: 155,
         y: clientLayout.ys[i],
         density: clientLayout.density,
-        badge: authorityEnabled ? '1 cred' : `${M} keys`,
+        badge: authorityEnabled ? '1 reg' : `${M} keys`,
         status: authorityEnabled && i === 0 ? 'active' : 'normal',
-        inspector: {
-          id: `ch2-client-${i}`,
-          kind: 'node',
-          title: `Client Workload: ${cName}`,
-          subtitle: authorityEnabled
-            ? 'Authenticates only to the Central Authorization Server'
-            : `Maintains ${M} separate static keys`,
-          summary: authorityEnabled
-            ? `${cName} holds just 1 identity credential for auth.acme.internal instead of ${M} service-specific API keys.`
-            : `${cName} is coupled directly to all ${M} downstream services.`,
-          whyItMatters:
-            'Decoupling callers from resource servers reduces per-client secret sprawl from O(M) to O(1).',
-        },
       });
     }
 
-    // Center Column: Central Authorization Server (Root of Trust)
     if (authorityEnabled) {
-      const isSigningStep = stepIndex === 2 || stepIndex === 0;
       nodes.push({
         id: 'auth-server',
         role: 'authority',
         label: 'Authorization Server',
         subtitle: 'auth.acme.internal',
         x: 500,
-        y: 325,
+        y: 330,
         density: 'standard',
-        badge: 'ROOT OF TRUST',
+        badge: 'ACME ISSUER',
         status: 'active',
         vault: {
           label: 'RSA Signing Key',
           locked: true,
-          signingActive: isSigningStep,
+          signingActive: stepIndex === 2,
         },
         inspector: {
-          id: 'ch2-auth-server',
+          id: 'ch2-node-as',
           kind: 'node',
-          rfc: 'RFC 6749 / RFC 9068',
-          title: 'Authorization Server (Central Authority)',
-          subtitle: 'Authenticates N clients • Publishes 1 JWKS for M services',
+          rfc: 'RFC 9068',
+          title: 'Authorization Server (Acme Issuer)',
+          subtitle: `${N} caller registrations · ${M} services trust its public JWKS`,
+          verdictLabel: 'Issuer Active',
+          verdictTone: 'info',
+          verdictSentence:
+            'Authenticates callers once, checks central policy, and signs short-lived scoped tokens.',
           summary:
-            'The Authorization Server verifies caller identity against central policy and mints short-lived, audience-scoped RS256 Access Tokens.',
+            'Publishes public verification keys at /.well-known/jwks.json while keeping the private signing key inside its vault.',
           whyItMatters:
-            'Collapses N × M pairwise secrets into N client registrations + M public-key trust relationships (N + M).',
-          http: {
-            method: 'GET',
-            url: 'https://auth.acme.internal/.well-known/jwks.json',
-            headers: {
-              Host: 'auth.acme.internal',
-              Accept: 'application/json',
-            },
-            responseStatus: '200 OK',
-            responseBody: {
-              keys: [
-                {
-                  kty: 'RSA',
-                  use: 'sig',
-                  kid: 'as-key-2026-04',
-                  alg: 'RS256',
-                  n: '0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFb.....',
-                  e: 'AQAB',
-                },
-              ],
-            },
-          },
+            'New dependency: if the issuer is unreachable, callers cannot mint fresh tokens; if its signing key leaks, all connected services are exposed.',
         },
       });
     }
 
-    // Right Column: M Resource Services
-    for (let j = 0; j < M; j++) {
-      const sName = getServiceName(j);
-      const isPrimaryTarget = authorityEnabled && j === 0 && stepIndex >= 3;
-      nodes.push({
-        id: `service-${j}`,
-        role: 'resource',
-        label: sName,
-        subtitle:
-          serviceLayout.density === 'standard'
-            ? authorityEnabled
-              ? 'trusts AS public JWKS'
-              : `${N} local client hashes`
-            : undefined,
-        x: 845,
-        y: serviceLayout.ys[j],
-        density: serviceLayout.density,
-        badge: authorityEnabled ? '1 JWKS' : `${N} keys`,
-        status: isPrimaryTarget ? 'verified' : 'normal',
-        inspector: {
-          id: `ch2-service-${j}`,
-          kind: 'node',
-          title: `Resource Server: ${sName}`,
-          subtitle: authorityEnabled
-            ? 'Verifies 1 Authorization Server JWKS public key'
-            : `Stores ${N} static client secrets`,
-          summary: authorityEnabled
-            ? `${sName} stores zero client secrets. It caches the Authorization Server's public JWKS and validates incoming JWT signatures and aud/scope claims statelessly.`
-            : `${sName} must maintain a local secret entry for every caller.`,
-          whyItMatters:
-            'Onboarding 1,000 new clients requires zero config or database writes on this microservice.',
-        },
-      });
-    }
-
-    // Prepare realistic minted JWT for X-Ray inspection
     const jwtHeader = {
       alg: 'RS256',
       typ: 'at+jwt',
@@ -248,24 +419,159 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
     };
     const jwtPayload = {
       iss: 'https://auth.acme.internal',
-      sub: `client:${primaryClient}`,
-      aud: `https://${primaryService}.internal`,
-      scope: 'orders:read orders:write',
-      iat: 1775600000,
-      exp: 1775603600,
-      jti: 'tok_9f82c41b7e10',
+      sub: 'caller:checkout',
+      aud:
+        scenario === 'wrong-aud'
+          ? 'https://ledger-api.internal'
+          : `https://${ordersHost}`,
+      scope: scenario === 'read-only' ? 'orders:read' : 'orders:create',
+      iat: scenario === 'expired' ? 1775590000 : 1775600000,
+      exp: scenario === 'expired' ? 1775593600 : 1775603600,
+      jti: 'tok_example_9f82c4',
     };
-    const rawJwt = buildSimulatedJwt(jwtHeader, jwtPayload);
+    const rawJwt = buildSimulatedJwt(jwtHeader, jwtPayload, `ch2-${scenario}`);
+    const maskedJwt = `${rawJwt.slice(0, 20)}••••${rawJwt.slice(-12)}`;
+
+    const verificationChecks: VerificationCheckItem[] = [
+      {
+        id: 'chk-key',
+        label: '1. Select trusted public key',
+        detail: 'Matched kid "as-key-2026-04" in cached JWKS from auth.acme.internal.',
+        status: 'pass',
+      },
+      {
+        id: 'chk-sig',
+        label: '2. Verify RS256 signature',
+        detail: 'Signature is valid (genuinely signed by Acme’s issuer).',
+        status: 'pass',
+      },
+      {
+        id: 'chk-iss-exp',
+        label: '3. Check issuer (iss) & expiry (exp)',
+        detail:
+          scenario === 'expired'
+            ? 'FAILED: exp (1775593600) is in the past.'
+            : 'Issuer matches Acme; token is unexpired.',
+        status: scenario === 'expired' ? 'fail' : 'pass',
+      },
+      {
+        id: 'chk-aud',
+        label: '4. Check intended audience (aud)',
+        detail:
+          scenario === 'wrong-aud'
+            ? 'FAILED: aud is https://ledger-api.internal, expected https://orders-api.internal.'
+            : `Matches https://${ordersHost}.`,
+        status: scenario === 'wrong-aud' ? 'fail' : 'pass',
+      },
+      {
+        id: 'chk-scope',
+        label: '5. Check operation permission (scope)',
+        detail:
+          scenario === 'read-only'
+            ? 'FAILED: POST /orders requires orders:create; token grants orders:read.'
+            : 'Token grants orders:create for POST /orders.',
+        status: scenario === 'read-only' ? 'fail' : 'pass',
+      },
+    ];
+
+    const isRefused = !step4Pending && scenario !== 'valid';
+    const responseStatus = step4Pending
+      ? 'Awaiting decision'
+      : scenario === 'valid'
+        ? '201 Created'
+        : scenario === 'read-only'
+          ? '403 Forbidden (insufficient_scope)'
+          : scenario === 'wrong-aud'
+            ? '401 Unauthorized (invalid_audience)'
+            : '401 Unauthorized (token_expired)';
+
+    const verdictLabel = step4Pending
+      ? 'Awaiting decision'
+      : scenario === 'valid'
+        ? 'Allowed · 201'
+        : scenario === 'read-only'
+          ? '403 · Refused'
+          : '401 · Refused';
+
+    const verdictSentence = step4Pending
+      ? 'Checkout presented an unexpired Acme-signed token intended for Ledger to Orders API. Waiting for your decision.'
+      : scenario === 'valid'
+        ? '201 · Orders allowed POST /orders after verifying Acme’s signature, audience, expiry, and orders:create scope.'
+        : scenario === 'wrong-aud'
+          ? '401 · Orders refused the token because it was issued for Ledger.'
+          : scenario === 'expired'
+            ? '401 · Orders refused the token because its expiry timestamp has passed.'
+            : '403 · Orders refused POST /orders because orders:read does not permit creating an order.';
+
+    // Right column: Services
+    for (let j = 0; j < M; j++) {
+      const sName = getServiceName(j);
+      const isOrdersTarget = authorityEnabled && j === 0 && stepIndex >= 3;
+      nodes.push({
+        id: `service-${j}`,
+        role: 'resource',
+        label: sName,
+        subtitle:
+          serviceLayout.density === 'standard'
+            ? authorityEnabled
+              ? 'Trusts 1 issuer JWKS'
+              : `${N} local caller keys`
+            : undefined,
+        x: 845,
+        y: serviceLayout.ys[j],
+        density: serviceLayout.density,
+        badge: isOrdersTarget
+          ? step4Pending
+            ? 'AWAITING DECISION'
+            : isRefused
+              ? verdictLabel.toUpperCase()
+              : '201 · ALLOWED'
+          : authorityEnabled
+            ? '1 issuer'
+            : `${N} keys`,
+        status: isOrdersTarget
+          ? step4Pending
+            ? 'active'
+            : isRefused
+              ? 'blocked'
+              : 'verified'
+          : 'normal',
+      });
+    }
 
     const authRequestInspector: InspectorTargetData = {
-      id: 'ch2-pkt-authn',
+      id: 'ch2-ex-authn',
       kind: 'packet',
       rfc: 'RFC 6749 §4.4',
-      title: `Step 1: Identity Proof (${primaryClient} → AS)`,
-      subtitle: 'POST /oauth/token — Authenticate once at the hub',
-      summary: `${primaryClient} authenticates directly to the Authorization Server and requests a scoped token for ${primaryService}.`,
+      title: 'Authenticate once to the issuer',
+      subtitle: 'Checkout proves identity and asks for a scoped token',
+      senderLabel: checkoutName,
+      receiverLabel: 'Authorization Server',
+      verdictLabel: 'Issued · 200',
+      verdictTone: 'allowed',
+      verdictSentence:
+        'Authorization Server authenticated Checkout and checked central policy before issuing a scoped token.',
+      summary:
+        'Checkout holds 1 identity registration with the Authorization Server instead of 4 separate service keys.',
       whyItMatters:
-        'The client never shares its long-lived identity credential with any downstream microservice.',
+        'Adding Shipping next week requires zero changes to Checkout’s identity registration.',
+      askQuestions: [
+        {
+          question: 'Who issued this?',
+          answer:
+            'The Authorization Server issues the access token after verifying Checkout’s identity.',
+        },
+        {
+          question: 'Who checks it?',
+          answer:
+            'The Authorization Server checks Checkout’s credentials and policy rules at /oauth/token.',
+        },
+        {
+          question: 'What happens if it expires?',
+          answer:
+            'Checkout calls /oauth/token again to obtain a fresh short-lived token—no manual secret rotation needed.',
+        },
+      ],
       http: {
         method: 'POST',
         url: 'https://auth.acme.internal/oauth/token',
@@ -273,154 +579,217 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
           Host: 'auth.acme.internal',
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        body: `grant_type=client_credentials&client_id=${primaryClient}&audience=https://${primaryService}.internal&scope=orders:read+orders:write`,
+        body: `grant_type=client_credentials&client_id=checkout&audience=https://${ordersHost}&scope=orders:create`,
         responseStatus: '200 OK',
         responseBody: {
-          access_token: `${rawJwt.slice(0, 36)}...`,
+          access_token: maskedJwt,
           token_type: 'Bearer',
           expires_in: 3600,
-          scope: 'orders:read orders:write',
         },
+        transportNote:
+          'Simulated application-layer HTTP over TLS. Credential values shown are synthetic examples.',
       },
       token: {
-        tokenTypeLabel: 'Token Endpoint Request Parameters',
+        isExampleData: true,
+        tokenTypeLabel: 'Token Request Parameters (Example Data)',
         opaquePreview: {
-          grant_type: 'client_credentials',
-          client_id: primaryClient,
-          target_audience: `https://${primaryService}.internal`,
-          requested_scope: 'orders:read orders:write',
+          caller: 'checkout',
+          requested_audience: `https://${ordersHost}`,
+          requested_scope: 'orders:create',
         },
-        claimAnnotations: [
-          {
-            claim: 'target_audience',
-            label: 'Audience Downscoping',
-            whyItMatters:
-              'Binds the resulting token specifically to orders-api so another service cannot replay it against ledger-db.',
-            highlight: 'good',
-          },
-        ],
+        receiverRecordsLabel: 'Stored by Authorization Server',
+        receiverRecords: {
+          registered_caller: 'checkout',
+          policy_allows: ['orders:create on orders-api'],
+        },
       },
     };
 
-    const mintedJwtInspector: InspectorTargetData = {
-      id: 'ch2-pkt-jwt',
+    const resourceCallInspector: InspectorTargetData = {
+      id: `ch2-ex-resource-${scenario}-${step4Pending}`,
       kind: 'packet',
-      rfc: 'RFC 9068',
-      title: 'Short-Lived Signed Access Token (at+jwt)',
-      subtitle: `Minted by AS • Scoped to ${primaryService} • TTL: 1h`,
+      rfc: 'RFC 9068 §4',
+      title: step4Pending
+        ? 'Token presented to Orders API'
+        : scenario === 'valid'
+          ? 'Orders API accepted POST /orders'
+          : `Orders API refused POST /orders (${verdictLabel})`,
+      subtitle: 'Signature + issuer + audience + expiry + permission checks',
+      senderLabel: checkoutName,
+      receiverLabel: ordersName,
+      verdictLabel,
+      verdictTone: step4Pending ? 'pending' : isRefused ? 'refused' : 'allowed',
+      verdictSentence,
       summary:
-        'A cryptographically signed JWT carrying who the caller is (sub), which API may accept it (aud), what actions are allowed (scope), and when it expires (exp).',
+        'Orders API never stores a secret for Checkout. It verifies Acme’s signature and enforces aud, exp, and scope locally.',
       whyItMatters:
-        'Resource servers verify this token offline in microseconds using the Authorization Server’s public key—no N × M secret database needed.',
+        'Checking intended audience prevents a validly signed token meant for one API from being replayed against another.',
+      askQuestions: [
+        {
+          question: 'Who issued this?',
+          answer:
+            'Acme’s Authorization Server (https://auth.acme.internal) signed this JWT using its private key (kid: as-key-2026-04).',
+        },
+        {
+          question: 'Who checks it?',
+          answer:
+            'Orders API selects Acme’s trusted public key, verifies the signature, and checks iss, aud, exp, and scope.',
+        },
+        {
+          question: 'What happens if it expires?',
+          answer:
+            'Once exp is in the past, Orders API refuses the token with 401 Unauthorized—even though the signature is still mathematically valid.',
+        },
+      ],
       http: {
-        method: 'GET',
-        url: `https://${primaryService}.internal/v1/orders`,
+        method: 'POST',
+        url: `https://${ordersHost}/v1/orders`,
         headers: {
-          Host: `${primaryService}.internal`,
+          Host: ordersHost,
           Authorization: `Bearer ${rawJwt}`,
+          'Content-Type': 'application/json',
         },
-        responseStatus: '200 OK (JWKS Signature Verified)',
-        responseBody: {
-          verified_issuer: 'https://auth.acme.internal',
-          verified_sub: `client:${primaryClient}`,
-          granted_scopes: ['orders:read', 'orders:write'],
-          client_db_lookup_required: false,
+        maskedHeaders: {
+          Host: ordersHost,
+          Authorization: `Bearer ${maskedJwt}`,
+          'Content-Type': 'application/json',
         },
+        body: { item_id: 'sku_4821', quantity: 1 },
+        responseStatus,
+        responseBody: step4Pending
+          ? { status: 'awaiting_receiver_decision' }
+          : isRefused
+            ? {
+                error:
+                  scenario === 'wrong-aud'
+                    ? 'invalid_audience'
+                    : scenario === 'expired'
+                      ? 'token_expired'
+                      : 'insufficient_scope',
+                signature_was_valid: true,
+                decision: 'refused',
+              }
+            : {
+                order_id: 'ord_example_704',
+                caller: 'caller:checkout',
+                decision: 'allowed',
+              },
+        transportNote:
+          'Simulated application-layer HTTP over TLS. All token fields and signatures are synthetic examples.',
       },
       token: {
         rawToken: rawJwt,
-        tokenTypeLabel: 'JWT Access Token (RS256 Asymmetric Signature)',
+        maskedToken: maskedJwt,
+        isExampleData: true,
+        tokenTypeLabel: 'Signed JWT Access Token (at+jwt · Example Data)',
         header: jwtHeader,
         payload: jwtPayload,
+        verificationChecks: step4Pending ? undefined : verificationChecks,
+        receiverRecordsLabel: `Trusted Issuer Config Stored by ${ordersName}`,
+        receiverRecords: {
+          trusted_issuer: 'https://auth.acme.internal',
+          jwks_uri: 'https://auth.acme.internal/.well-known/jwks.json',
+          expected_audience: `https://${ordersHost}`,
+          required_scope_for_post_orders: 'orders:create',
+        },
         claimAnnotations: [
           {
             claim: 'iss',
             label: 'Trusted Issuer',
             whyItMatters:
-              'Identifies the single Central Authority that authenticated the caller and signed this token.',
-            highlight: 'good',
-          },
-          {
-            claim: 'sub',
-            label: 'Authenticated Principal',
-            whyItMatters:
-              'Tells orders-api which specific workload is calling without orders-api storing its credentials.',
+              'Orders API accepts tokens only from its configured trusted issuer URL.',
             highlight: 'good',
           },
           {
             claim: 'aud',
-            label: 'Intended Resource Audience',
+            label:
+              scenario === 'wrong-aud'
+                ? 'Intended for Ledger (Mismatch!)'
+                : 'Intended API Audience',
             whyItMatters:
-              'orders-api rejects any token whose aud claim does not match https://orders-api.internal.',
-            highlight: 'good',
+              'Must match https://orders-api.internal; a validly signed token for ledger-api is refused with 401.',
+            highlight: scenario === 'wrong-aud' ? 'danger' : 'good',
           },
           {
             claim: 'exp',
-            label: '1-Hour Expiration Window',
+            label:
+              scenario === 'expired'
+                ? 'Expired Timestamp (Refused!)'
+                : '1-Hour Expiration',
             whyItMatters:
-              'Bounds blast radius to 3600s instead of an infinite static API key.',
-            highlight: 'warn',
+              'Bounds how long a token remains valid; Orders API rejects expired tokens even with a valid signature.',
+            highlight: scenario === 'expired' ? 'danger' : 'warn',
           },
           {
-            claim: 'kid',
-            label: 'JWKS Key Identifier',
+            claim: 'scope',
+            label:
+              scenario === 'read-only'
+                ? 'Insufficient Scope (403!)'
+                : 'Granted Permission',
             whyItMatters:
-              'Lets the Resource Server pick the exact public key from /.well-known/jwks.json for seamless key rotation.',
-            highlight: 'good',
+              'Orders API enforces that POST /orders requires orders:create, not just orders:read.',
+            highlight: scenario === 'read-only' ? 'danger' : 'good',
           },
         ],
       },
     };
 
     if (!authorityEnabled) {
-      // Direct N x M mesh mode for live comparison
       for (let i = 0; i < N; i++) {
         for (let j = 0; j < M; j++) {
-          const isDemo = i === 0 && j === 0;
           edges.push({
             id: `direct-${i}-${j}`,
             from: `client-${i}`,
             to: `service-${j}`,
-            status: isDemo ? 'active' : 'mesh-bg',
+            status: i === 0 && j === 0 ? 'active' : 'mesh-bg',
           });
         }
       }
 
-      const staticKey = buildStaticApiKey(primaryClient, primaryService);
+      const staticKey = buildStaticApiKey('checkout', 'orders-api');
       const directInspector: InspectorTargetData = {
-        id: 'ch2-direct-pkt',
+        id: 'ch2-direct-baseline',
         kind: 'packet',
-        title: `Direct Static Key (${primaryClient} → ${primaryService})`,
-        subtitle: `1 of ${directCount} pairwise static secrets`,
+        title: `Pairwise baseline (${N} × ${M} = ${directCount} secrets)`,
+        subtitle: 'Before introducing one central issuer',
+        senderLabel: checkoutName,
+        receiverLabel: ordersName,
+        verdictLabel: `${directCount} secrets`,
+        verdictTone: 'pending',
+        verdictSentence: `Without a central issuer, ${N} callers and ${M} services maintain ${directCount} pairwise secrets.`,
         summary:
-          'Before introducing an Authorization Server, every client-service pair requires its own pre-shared static secret.',
-        whyItMatters: `At ${N} × ${M}, you manage ${directCount} secrets instead of ${collapsedCount} hub-and-spoke trust links.`,
-        http: {
-          method: 'GET',
-          url: `https://${primaryService}.internal/v1/orders`,
-          headers: {
-            Host: `${primaryService}.internal`,
-            Authorization: `ApiKey ${staticKey}`,
-          },
-          responseStatus: '200 OK',
-        },
+          'Introduce the Authorization Server to collapse pairwise secrets into configured trust relationships with one issuer.',
+        whyItMatters: `Switching from ${directCount} pairwise secrets to ${centralCount} configured trust relationships decouples callers from downstream services.`,
         token: {
           rawToken: staticKey,
-          tokenTypeLabel: 'Static Pairwise API Key',
+          maskedToken: `${staticKey.slice(0, 12)}••••${staticKey.slice(-4)}`,
+          isExampleData: true,
+          tokenTypeLabel: 'Static Pairwise API Key (Baseline)',
           opaquePreview: {
-            direct_mesh_secrets: directCount,
-            hub_and_spoke_alternative: collapsedCount,
-            ttl: '∞',
+            pairwise_secrets: `${N} × ${M} = ${directCount}`,
+            central_trust_relationships: `${N} + ${M} = ${centralCount}`,
           },
         },
       };
 
-      packets.push({
-        id: 'ch2-pkt-direct',
+      if (stepIndex !== 0) {
+        packets.push({
+          id: 'ch2-pkt-direct',
+          edgeId: 'direct-0-0',
+          kind: 'static_key',
+          label: 'Pairwise key',
+          inspector: directInspector,
+        });
+      }
+
+      exchanges.push({
+        id: 'ex-ch2-direct',
         edgeId: 'direct-0-0',
-        kind: 'static_key',
-        label: staticKey.slice(0, 12),
-        ttlLabel: '∞',
+        sender: checkoutName,
+        receiver: ordersName,
+        operation: 'POST /orders (pairwise)',
+        verdictLabel: `${directCount} secrets`,
+        verdictTone: 'pending',
         inspector: directInspector,
       });
 
@@ -428,28 +797,35 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         nodes,
         edges,
         packets,
+        exchanges,
         metrics: [
           {
-            label: 'Direct Trust (N × M)',
-            value: `${directCount} secrets`,
-            tone: directCount > collapsedCount ? 'warn' : 'neutral',
+            label: 'Pairwise Secrets (N × M)',
+            value: String(directCount),
+            tone: 'warn',
           },
           {
-            label: 'Central Authority (N + M)',
-            value: `${collapsedCount} links`,
-            subvalue: savedPct > 0 ? `saves ${savedPct}%` : undefined,
+            label: 'With 1 Issuer (N + M)',
+            value: `${centralCount} trust links`,
             tone: 'good',
           },
         ],
-        canvasBanner: {
-          text: 'DIRECT MESH ACTIVE — TOGGLE AUTHORIZATION SERVER TO COLLAPSE',
-          tone: 'warn',
+        tryItOutcome: `Direct mesh: ${N} × ${M} = ${directCount} pairwise secrets (versus ${centralCount} configured trust relationships with 1 issuer).`,
+        focusedMiniScene: {
+          title: 'Baseline pairwise trust',
+          actors: [
+            { label: checkoutName, role: 'client', badge: `${M} keys` },
+            { label: ordersName, role: 'resource', badge: `${N} keys` },
+          ],
+          arrowLabel: `${directCount} pairwise secrets`,
+          verdictLabel: 'Direct mesh',
+          verdictTone: 'pending',
         },
         defaultInspector: directInspector,
       };
     }
 
-    // Hub-and-spoke N + M topology
+    // Hub-and-spoke N + M edges
     for (let i = 0; i < N; i++) {
       const isPrimary = i === 0;
       edges.push({
@@ -458,7 +834,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         to: 'auth-server',
         curveOffset: isPrimary && stepIndex === 2 ? -22 : 0,
         status: isPrimary && stepIndex <= 2 ? 'active' : 'mesh-bg',
-        label: isPrimary && stepIndex === 1 ? '1. POST /oauth/token' : undefined,
+        label: isPrimary && stepIndex === 1 ? 'POST /oauth/token' : undefined,
         inspector: isPrimary ? authRequestInspector : undefined,
       });
     }
@@ -471,18 +847,27 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         to: `service-${j}`,
         dashed: true,
         status: isPrimary && stepIndex >= 3 ? 'verified' : 'mesh-bg',
-        label: isPrimary && stepIndex >= 3 ? 'JWKS Public Key Trust' : undefined,
-        inspector: isPrimary ? mintedJwtInspector : undefined,
+        label: isPrimary && stepIndex >= 3 ? 'Acme public JWKS' : undefined,
+        inspector: isPrimary ? resourceCallInspector : undefined,
       });
     }
 
-    // Step-specific animated flows showing the Trust Triangle in action
     if (stepIndex <= 1) {
       packets.push({
-        id: 'ch2-pkt-step2-auth',
+        id: 'ch2-pkt-authn',
         edgeId: 'spoke-client-0',
         kind: 'http_request',
-        label: 'Auth Proof',
+        label: 'Caller proof',
+        inspector: authRequestInspector,
+      });
+      exchanges.push({
+        id: 'ex-ch2-authn',
+        edgeId: 'spoke-client-0',
+        sender: checkoutName,
+        receiver: 'Authorization Server',
+        operation: 'POST /oauth/token',
+        verdictLabel: 'Authenticated',
+        verdictTone: 'allowed',
         inspector: authRequestInspector,
       });
     } else if (stepIndex === 2) {
@@ -490,67 +875,154 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         id: 'mint-return-0',
         from: 'auth-server',
         to: 'client-0',
-        curveOffset: 36,
-        status: 'active',
-        label: '2. Minted JWT (1h)',
-        inspector: mintedJwtInspector,
+        curveOffset: 38,
+        status: 'verified',
+        label: 'Signed token (1h)',
+        inspector: resourceCallInspector,
       });
       packets.push({
-        id: 'ch2-pkt-step3-mint',
+        id: 'ch2-pkt-mint',
         edgeId: 'mint-return-0',
         kind: 'bearer_token',
         label: 'Access JWT',
         ttlLabel: '1h',
         ttlProgress: 0.9,
-        inspector: mintedJwtInspector,
+        status: 'verified',
+        inspector: resourceCallInspector,
+      });
+      exchanges.push({
+        id: 'ex-ch2-mint',
+        edgeId: 'mint-return-0',
+        sender: 'Authorization Server',
+        receiver: checkoutName,
+        operation: 'Sign scoped JWT',
+        verdictLabel: 'Issued · 1h',
+        verdictTone: 'allowed',
+        inspector: resourceCallInspector,
       });
     } else {
-      // Step 4: Client calls Resource Server directly with the minted Bearer Token!
       const avgTopY = (clientLayout.ys[0] + serviceLayout.ys[0]) / 2;
       const safeTriangleOffset = (195 - avgTopY) / 0.75;
+
+      const edgeStatus: EdgeSpec['status'] = step4Pending
+        ? 'active'
+        : isRefused
+          ? 'blocked'
+          : 'verified';
+
+      const edgeLabel = step4Pending
+        ? 'Acme · For Ledger · Unexpired'
+        : isRefused
+          ? `aud: ledger → ${verdictLabel}`
+          : 'POST /orders · 201 Allowed';
+
       edges.push({
         id: 'triangle-call-0-0',
         from: 'client-0',
         to: 'service-0',
         curveOffset: safeTriangleOffset,
-        status: 'verified',
-        label: '3. Authorization: Bearer <jwt>',
-        inspector: mintedJwtInspector,
+        status: edgeStatus,
+        label: edgeLabel,
+        inspector: resourceCallInspector,
       });
       packets.push({
-        id: 'ch2-pkt-step4-call',
+        id: `ch2-pkt-call-${scenario}-${step4Pending}`,
         edgeId: 'triangle-call-0-0',
         kind: 'bearer_token',
-        label: 'Bearer JWT',
-        ttlLabel: '1h',
-        ttlProgress: 0.82,
-        status: 'verified',
-        inspector: mintedJwtInspector,
+        label:
+          scenario === 'wrong-aud'
+            ? 'For Ledger'
+            : scenario === 'expired'
+              ? 'Expired JWT'
+              : scenario === 'read-only'
+                ? 'orders:read'
+                : 'For Orders',
+        ttlLabel: scenario === 'expired' ? '0s' : '1h',
+        ttlProgress: scenario === 'expired' ? 0 : 0.82,
+        status: step4Pending ? 'normal' : isRefused ? 'blocked' : 'verified',
+        inspector: resourceCallInspector,
+      });
+      exchanges.push({
+        id: `ex-ch2-call-${scenario}-${step4Pending}`,
+        edgeId: 'triangle-call-0-0',
+        sender: checkoutName,
+        receiver: ordersName,
+        operation: 'POST /orders',
+        verdictLabel,
+        verdictTone: step4Pending
+          ? 'pending'
+          : isRefused
+            ? 'refused'
+            : 'allowed',
+        inspector: resourceCallInspector,
       });
     }
+
+    const activeEx = exchanges[0];
 
     return {
       nodes,
       edges,
       packets,
-      metrics: [
-        {
-          label: 'Direct Mesh (N × M)',
-          value: `${directCount}`,
-          tone: 'neutral',
-        },
-        {
-          label: 'Trust Triangle (N + M)',
-          value: `${collapsedCount} links`,
-          subvalue: savedPct > 0 ? `-${savedPct}% credentials` : undefined,
-          tone: 'good',
-        },
-      ],
-      canvasBanner: {
-        text: `COLLAPSED ${directCount} SECRETS → ${collapsedCount} TRUST LINKS (${savedPct}% REDUCTION)`,
-        tone: 'good',
+      exchanges,
+      metrics: isStep4
+        ? [
+            {
+              label: 'Token',
+              value:
+                scenario === 'wrong-aud'
+                  ? 'Acme · For Ledger · Unexpired'
+                  : scenario === 'expired'
+                    ? 'Acme · For Orders · Expired'
+                    : scenario === 'read-only'
+                      ? 'Acme · For Orders · Read-only'
+                      : 'Acme · For Orders · Unexpired',
+              tone: 'accent',
+            },
+            {
+              label: 'Orders Verdict',
+              value: verdictLabel,
+              tone: step4Pending ? 'warn' : isRefused ? 'danger' : 'good',
+            },
+          ]
+        : [
+            {
+              label: 'Before (N × M)',
+              value: `${directCount} secrets`,
+              tone: 'neutral',
+            },
+            {
+              label: 'Now (N + M)',
+              value: `${centralCount} trust links`,
+              subvalue: `${N} callers + ${M} services`,
+              tone: 'good',
+            },
+          ],
+      tryItOutcome: isStep4
+        ? undefined
+        : `Central issuer: ${N} caller registrations + ${M} service issuer configs = ${centralCount} configured trust relationships (versus ${directCount} pairwise secrets).`,
+      focusedMiniScene: {
+        title: isStep4 ? 'Token decision at Orders' : 'Trust triangle',
+        actors: [
+          { label: checkoutName, role: 'client', badge: 'Caller' },
+          { label: 'Acme Issuer', role: 'authority', badge: 'Signer' },
+          {
+            label: ordersName,
+            role: 'resource',
+            badge: isStep4 ? verdictLabel : 'Verifier',
+          },
+        ],
+        arrowLabel:
+          isStep4 && step4Pending
+            ? 'Acme · For Ledger · Unexpired'
+            : (activeEx?.operation ?? 'POST /orders'),
+        verdictLabel: activeEx?.verdictLabel ?? verdictLabel,
+        verdictTone:
+          activeEx?.verdictTone ??
+          (step4Pending ? 'pending' : isRefused ? 'refused' : 'allowed'),
       },
-      defaultInspector: packets[0]?.inspector ?? mintedJwtInspector,
+      // No redundant top banner repeating the verdict on Step 4!
+      defaultInspector: activeEx?.inspector ?? resourceCallInspector,
     };
   },
 };

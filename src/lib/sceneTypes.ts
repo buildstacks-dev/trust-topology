@@ -25,6 +25,8 @@ export type CredentialKind =
 
 export type NodeDensity = 'standard' | 'compact' | 'micro';
 
+export type VerdictTone = 'allowed' | 'refused' | 'compromised' | 'pending' | 'info';
+
 export interface VaultSpec {
   label: string;
   locked: boolean;
@@ -38,12 +40,30 @@ export interface ClaimAnnotation {
   highlight?: 'good' | 'warn' | 'danger';
 }
 
+export interface VerificationCheckItem {
+  id: string;
+  label: string;
+  detail: string;
+  status: 'pass' | 'fail' | 'neutral';
+}
+
+export interface AskArrowQA {
+  question: string;
+  answer: string;
+  highlightField?: string;
+}
+
 export interface XRayTokenPayload {
   rawToken?: string;
+  maskedToken?: string;
   tokenTypeLabel: string;
+  isExampleData?: boolean;
   header?: Record<string, unknown>;
   payload?: Record<string, unknown>;
   opaquePreview?: Record<string, unknown>;
+  receiverRecords?: Record<string, unknown>;
+  receiverRecordsLabel?: string;
+  verificationChecks?: VerificationCheckItem[];
   claimAnnotations?: ClaimAnnotation[];
 }
 
@@ -51,9 +71,11 @@ export interface XRayHttpPreview {
   method: 'GET' | 'POST' | 'DELETE';
   url: string;
   headers: Record<string, string>;
+  maskedHeaders?: Record<string, string>;
   body?: string | Record<string, unknown>;
   responseStatus: string;
   responseBody?: Record<string, unknown>;
+  transportNote?: string;
 }
 
 export interface InspectorTargetData {
@@ -61,9 +83,15 @@ export interface InspectorTargetData {
   kind: 'packet' | 'node' | 'edge' | 'step';
   title: string;
   subtitle: string;
+  senderLabel?: string;
+  receiverLabel?: string;
+  verdictLabel?: string;
+  verdictTone?: VerdictTone;
+  verdictSentence?: string;
   rfc?: string;
   summary: string;
   whyItMatters: string;
+  askQuestions?: AskArrowQA[];
   http?: XRayHttpPreview;
   token?: XRayTokenPayload;
 }
@@ -109,6 +137,48 @@ export interface PacketSpec {
   inspector: InspectorTargetData;
 }
 
+export interface StationaryExchangeRow {
+  id: string;
+  edgeId?: string;
+  sender: string;
+  receiver: string;
+  operation: string;
+  verdictLabel: string;
+  verdictTone: VerdictTone;
+  inspector: InspectorTargetData;
+}
+
+export interface NarrationCue {
+  id: string;
+  text: string; // Shown in opt-in transcript
+  startSec?: number; // Exact timestamp in pre-produced audio take
+  endSec?: number;
+  highlightNodes?: string[];
+  highlightEdges?: string[];
+  durationMs: number;
+}
+
+export interface PredictionOption {
+  id: string;
+  label: string;
+  isCorrect: boolean;
+  feedback: string;
+}
+
+export interface PredictionSpec {
+  id: string;
+  prompt: string;
+  options: PredictionOption[];
+  skipLabel?: string;
+  revealStatePatch?: Record<string, unknown>;
+}
+
+export interface InlineQuickCheck {
+  question: string;
+  yesIsCorrect: boolean;
+  explanation: string;
+}
+
 export interface ExperimentControlSpec {
   id: string;
   type: 'slider' | 'toggle' | 'button' | 'segmented' | 'checkbox-group';
@@ -141,8 +211,37 @@ export interface MetricPill {
 export interface StepSpec {
   id: string;
   title: string;
-  explanation: string; // Strictly < 50 words
-  architectNote?: string;
+  explanation: string;
+  postRevealExplanation?: string; // Single crisp verdict line shown AFTER prediction is answered
+  primaryActionLabel?: string; // e.g., "Show the request" or "Introduce Authorization Server"
+  teachingNote?: string;
+  quickCheck?: InlineQuickCheck;
+  architectNote?: string; // Collapsible "Go deeper" operational detail
+  startStill?: boolean;
+  prediction?: PredictionSpec;
+  audioSrc?: string; // Pre-produced continuous take (e.g., "/audio/ch1-b1.mp3")
+  revealAudioSrc?: string; // Pre-produced reveal take played after prediction choice
+  cues?: NarrationCue[];
+  revealCues?: NarrationCue[];
+  tryItPrompt?: string;
+  tryItButtonLabel?: string; // e.g., "Try another token" or "Try scaling"
+  inspectButtonLabel?: string; // e.g., "Inspect exchange" or "Inspect the checks"
+  inspectDefaultTab?: 'verdict' | 'http' | 'credential';
+  visibleControlIds?: string[];
+  deferTryItUntilReveal?: boolean; // Hide Try It controls until prediction is answered
+}
+
+export interface FocusedMiniSceneSpec {
+  title: string;
+  actors: {
+    label: string;
+    role: ActorRole;
+    badge?: string;
+    tone?: VerdictTone;
+  }[];
+  arrowLabel: string;
+  verdictLabel: string;
+  verdictTone: VerdictTone;
 }
 
 export interface ResolvedScene {
@@ -151,6 +250,9 @@ export interface ResolvedScene {
   packets: PacketSpec[];
   metrics: MetricPill[];
   defaultInspector: InspectorTargetData;
+  exchanges?: StationaryExchangeRow[];
+  tryItOutcome?: string;
+  focusedMiniScene?: FocusedMiniSceneSpec;
   comparison?: ComparisonMatrixSpec;
   canvasBanner?: {
     text: string;
@@ -164,6 +266,13 @@ export interface ChapterDefinition<
   id: string;
   number: number;
   shortTitle: string;
+  learnerQuestion?: string; // Primary question title in v2 Chapters menu & heading
+  technicalSubtitle?: string; // Searchable technical subtitle
+  timelineLabel?: string; // e.g., "Pattern · still in use" or "Historical example · Kerberos at MIT, 1988"
+  timelineSourceUrl?: string;
+  timelineSourceLabel?: string;
+  pathGroup?: 'foundations' | 'core' | 'applied' | 'advanced';
+  v2Pilot?: boolean;
   title: string;
   subtitle: string;
   track: TrackId;
@@ -174,5 +283,9 @@ export interface ChapterDefinition<
   controls: ExperimentControlSpec[];
   onStepEnter?: (stepIndex: number, prevState: TState) => TState;
   onControlAction?: (controlId: string, value: unknown, prevState: TState) => TState;
-  resolveScene: (state: TState, stepIndex: number) => ResolvedScene;
+  resolveScene: (
+    state: TState,
+    stepIndex: number,
+    meta?: { predictionResolved?: boolean }
+  ) => ResolvedScene;
 }

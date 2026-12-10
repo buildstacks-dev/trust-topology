@@ -1,29 +1,34 @@
 # Trust Topology
 
-An interactive, 100% client-side visual explainer of how human and machine authentication evolved—from $N \times M$ static API keys through the $N + M$ Trust Triangle, OAuth 2.0 & OIDC, RFC 7523 asymmetric proof, GitHub Apps 2D downscoping, DPoP (RFC 9449), Workload Authorization Grants (WAG & ID-JAG), and the Agentic Credential Broker.
+An interactive visual explainer of human and machine authentication organized around one question a developer can carry through every chapter:
 
-## Interactive Chapters
+> **“Why would the receiver trust this request?”**
 
-1. **Direct Trust & The $N \times M$ Wall** — Scale $1 \dots 20$ clients and services ($400$ static keys) and simulate a static key vault leak.
-2. **Collapsing $N \times M$ Into $N + M$ (The Trust Triangle)** — Introduce a Central Authorization Server and inspect RS256 JWT minting + stateless JWKS verification.
-3. **Human Identity — OAuth 2.0 & OIDC Delegation** — Contrast PKCE authorization codes and `ID Token` vs. `Access Token` audiences against password-sharing anti-patterns.
-4. **Machine-to-Machine & Asymmetric Proof (RFC 7523)** — Vaulted `.pem` assertions vs. the 3 failure modes of sending client-signed JWTs directly to microservices.
-5. **GitHub Apps vs. OAuth Apps vs. Fine-Grained PATs** — 100-registration cap vs. unlimited installations, live 2D JSON downscoping builder, `ghs_` opaque bearer tokens over TLS, and bot PR separation of duties.
-6. **The Bearer Token Flaw & DPoP (RFC 9449)** — Steal and replay a bearer token (`200 OK` breach), then bind `cnf.jkt` with ES256 DPoP proofs (`401` rejected).
-7. **The Agentic Explosion — WAG & ID-JAG** — Scale to `1,000` ephemeral AI agents with `typ: oauth-wag+jwt`, compare against `oauth-id-jag+jwt`, enforce `(iss, sub)` policy (never `nickname`), and surgically revoke 1 rogue agent.
-8. **The Full Stack — Agentic Credential Broker** — Compare Scoped Token Broker (`Mode A`) vs. Zero-Token MCP Gateway (`Mode B`) under a live Prompt Injection stress-test.
+Follow one request at a time, predict the receiver’s decision before seeing the verdict, listen to pre-produced narration synchronized with actor and arrow spotlights (with an opt-in closable transcript and sound-off mode), and open the on-demand **Exchange Inspector** (`Verdict` → `See HTTP exchange` → `Inspect credential`) whenever you want primary evidence.
+
+## Chapters
+
+1. **How does an API recognize its caller?** · *API keys* (`Pattern · still in use`)
+2. **What changes when services trust one issuer?** · *Issuers & access tokens* (`Historical example · Kerberos at MIT, 1988` · RFC 9068 §4 validation checks)
+3. **How can a calendar app act for Alice?** · *Sign-in & delegated access* (`OAuth 2.0 · 2012 / OIDC · 2014 / PKCE · 2015`)
+4. **How does a service prove who it is?** · *Signed client assertions* (`RFC 7523 · 2015`)
+5. **Which credential should a pull-request bot use?** · *GitHub Apps, OAuth Apps, personal access tokens* (`Vendor case study · GitHub`)
+6. **What makes a copied access token insufficient?** · *Proof of possession · DPoP* (`RFC 9449 · 2023`)
+7. **Who is this short-lived agent acting for?** · *Workload & delegated identity* (`Internet-Draft · WAG-02 & ID-JAG-06`)
+8. **Which credentials should enter the agent’s workspace?** · *Brokered access* (`Architecture example · WAG draft-02 + GitHub Apps`)
 
 ## Local Development & Static Build
 
 ```bash
 npm install
 npm run dev      # Starts Vite dev server at http://localhost:5173
-npm run build    # Type-checks and outputs zero-backend static bundle to dist/
+npm run build    # Type-checks and outputs static bundle + pre-produced audio into dist/
 ```
 
-The generated `dist/` directory is 100% static HTML/CSS/JS and deploys directly to **Vercel**, **DigitalOcean App Platform (Static Site)**, or **Google Cloud Storage / Cloud Run** with zero environment variables or backend services.
+The generated `dist/` directory is 100% static (HTML, CSS, JS, and pre-produced `audio/*.mp3` narration tracks) and deploys cleanly to **Vercel**, **DigitalOcean App Platform (Static Site)**, or **Google Cloud Storage / Cloud Run**.
 
-## Navigation & Deep-Linking
+## Accessibility, Narration & Deep-Linking
 
-* **Keyboard:** `←` / `→` to step backward/forward, `Space` to play/pause live packet flows.
-* **Shareable URLs:** Every chapter and step syncs automatically to `?chapter=<1-8>&step=<1-4>`.
+* **Pre-produced audio & opt-in transcript:** Continuous-take neural MP3 narration per step in `public/audio/` with pre-buffering of the next scene, preserved chapter-level listening across beats, and a sound-off timed transcript mode.
+* **Stationary exchange index & keyboard navigation:** Every active arrow has a keyboard-selectable row below the diagram; `←` / `→` step beats without hijacking `Space` on buttons; `prefers-reduced-motion` is honored automatically.
+* **Deep links:** Every chapter and step syncs to `?chapter=<1-8>&step=<1-5>`, with a contextual **Copy link to this step** action in the step menu.

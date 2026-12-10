@@ -10,6 +10,7 @@ import { computeEdgeBezier, type CubicBezier } from '../../lib/geometry';
 import { ActorNode } from './ActorNode';
 import { AnimatedEdge } from './AnimatedEdge';
 import { PacketEnvelope } from './PacketEnvelope';
+import { ExchangeList } from './ExchangeList';
 
 interface TopologyCanvasProps {
   scene: ResolvedScene;
@@ -17,6 +18,8 @@ interface TopologyCanvasProps {
   playbackSpeed: number;
   selectedInspectorId: string | null;
   onSelectInspector: (target: InspectorTargetData | null) => void;
+  highlightedNodeIds?: string[];
+  highlightedEdgeIds?: string[];
 }
 
 export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
@@ -25,7 +28,18 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
   playbackSpeed,
   selectedInspectorId,
   onSelectInspector,
+  highlightedNodeIds = [],
+  highlightedEdgeIds = [],
 }) => {
+  const highlightedNodeSet = useMemo(
+    () => new Set(highlightedNodeIds),
+    [highlightedNodeIds]
+  );
+  const highlightedEdgeSet = useMemo(
+    () => new Set(highlightedEdgeIds),
+    [highlightedEdgeIds]
+  );
+
   const nodeMap = useMemo(() => {
     const map = new Map<string, ActorNodeSpec>();
     for (const n of scene.nodes) {
@@ -46,19 +60,21 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
     return map;
   }, [scene.edges, nodeMap]);
 
-  // Separate background mesh edges from foreground active/compromised edges for z-order clarity
   const { bgEdges, fgEdges } = useMemo(() => {
     const bg: EdgeSpec[] = [];
     const fg: EdgeSpec[] = [];
     for (const edge of scene.edges) {
-      if (edge.status === 'mesh-bg' || edge.status === 'idle') {
+      if (
+        (edge.status === 'mesh-bg' || edge.status === 'idle') &&
+        !highlightedEdgeSet.has(edge.id)
+      ) {
         bg.push(edge);
       } else {
         fg.push(edge);
       }
     }
     return { bgEdges: bg, fgEdges: fg };
-  }, [scene.edges]);
+  }, [scene.edges, highlightedEdgeSet]);
 
   const totalEdges = scene.edges.length;
 
@@ -80,12 +96,12 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
 
   return (
     <div
-      className="relative flex h-full w-full flex-col overflow-hidden select-none"
+      className="relative flex h-full w-full max-w-full flex-col overflow-hidden select-none"
       style={{ backgroundColor: 'var(--bg-canvas)' }}
     >
-      {/* Top Floating Live Telemetry / Complexity Bar */}
-      <div className="pointer-events-none absolute top-3.5 right-4 left-4 z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+      {/* Top Metric Pills & Status Banner Strip (in normal flow so it NEVER overlaps SVG nodes) */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)]/60 bg-[var(--bg-canvas)]/95 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {scene.metrics.map((metric) => {
             const toneClasses =
               metric.tone === 'danger'
@@ -101,16 +117,16 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
             return (
               <div
                 key={metric.label}
-                className={`flex items-baseline gap-2 rounded-lg border px-3 py-1.5 backdrop-blur-md transition-colors ${toneClasses}`}
+                className={`flex items-baseline gap-2 rounded-lg border px-2.5 py-1 transition-colors ${toneClasses}`}
               >
-                <span className="text-[11px] font-medium tracking-wide uppercase opacity-75">
+                <span className="text-[10.5px] font-medium tracking-wide uppercase opacity-80">
                   {metric.label}
                 </span>
-                <span className="font-mono-tabular text-sm font-semibold">
+                <span className="font-mono-tabular text-xs font-semibold sm:text-sm">
                   {metric.value}
                 </span>
                 {metric.subvalue && (
-                  <span className="font-mono-tabular text-[11px] opacity-75">
+                  <span className="font-mono-tabular text-[10.5px] opacity-80">
                     {metric.subvalue}
                   </span>
                 )}
@@ -121,7 +137,7 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
 
         {scene.canvasBanner && (
           <div
-            className={`pointer-events-auto rounded-full border px-3.5 py-1 text-xs font-semibold tracking-wide backdrop-blur-md ${
+            className={`rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide ${
               scene.canvasBanner.tone === 'danger'
                 ? 'border-rose-500/50 bg-rose-500/15 text-rose-300'
                 : scene.canvasBanner.tone === 'good'
@@ -140,11 +156,12 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
       <svg
         viewBox="0 0 1000 640"
         preserveAspectRatio="xMidYMid meet"
-        className="h-full w-full flex-1"
+        className="min-h-0 w-full max-w-full flex-1"
+        role="img"
+        aria-label="Interactive authentication trust topology diagram"
         onClick={() => onSelectInspector(null)}
       >
         <defs>
-          {/* Architectural 24px dot-grid */}
           <pattern
             id="topology-dot-grid"
             x="0"
@@ -156,13 +173,11 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
             <circle cx="2" cy="2" r="1.15" fill="var(--grid-dot)" />
           </pattern>
 
-          {/* Subtle center radial spotlight */}
           <radialGradient id="stage-vignette" cx="50%" cy="50%" r="55%">
             <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.045" />
             <stop offset="100%" stopColor="#000000" stopOpacity="0" />
           </radialGradient>
 
-          {/* Directional Arrow Markers */}
           <marker
             id="arrow-idle"
             viewBox="0 0 10 10"
@@ -172,7 +187,11 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
             markerHeight="5.5"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--text-muted)" fillOpacity="0.65" />
+            <path
+              d="M 0 1.5 L 8.5 5 L 0 8.5 z"
+              fill="var(--text-muted)"
+              fillOpacity="0.65"
+            />
           </marker>
           <marker
             id="arrow-active"
@@ -209,11 +228,22 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
           </marker>
         </defs>
 
-        {/* Background Grid + Ambient Glow */}
-        <rect x="0" y="0" width="1000" height="640" fill="url(#topology-dot-grid)" />
-        <rect x="0" y="0" width="1000" height="640" fill="url(#stage-vignette)" />
+        <rect
+          x="0"
+          y="0"
+          width="1000"
+          height="640"
+          fill="url(#topology-dot-grid)"
+        />
+        <rect
+          x="0"
+          y="0"
+          width="1000"
+          height="640"
+          fill="url(#stage-vignette)"
+        />
 
-        {/* Layer 1: Background / Idle Mesh Edges */}
+        {/* Layer 1: Background Mesh Edges */}
         <g>
           {bgEdges.map((edge) => {
             const bezier = edgeBeziers.get(edge.id);
@@ -225,8 +255,9 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
                 bezier={bezier}
                 totalMeshEdges={totalEdges}
                 isSelected={
-                  Boolean(edge.inspector) &&
-                  selectedInspectorId === edge.inspector?.id
+                  highlightedEdgeSet.has(edge.id) ||
+                  (Boolean(edge.inspector) &&
+                    selectedInspectorId === edge.inspector?.id)
                 }
                 onSelect={handleEdgeSelect}
               />
@@ -246,8 +277,9 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
                 bezier={bezier}
                 totalMeshEdges={totalEdges}
                 isSelected={
-                  Boolean(edge.inspector) &&
-                  selectedInspectorId === edge.inspector?.id
+                  highlightedEdgeSet.has(edge.id) ||
+                  (Boolean(edge.inspector) &&
+                    selectedInspectorId === edge.inspector?.id)
                 }
                 onSelect={handleEdgeSelect}
               />
@@ -262,15 +294,16 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
               key={node.id}
               node={node}
               isSelected={
-                Boolean(node.inspector) &&
-                selectedInspectorId === node.inspector?.id
+                highlightedNodeSet.has(node.id) ||
+                (Boolean(node.inspector) &&
+                  selectedInspectorId === node.inspector?.id)
               }
               onSelect={handleNodeSelect}
             />
           ))}
         </g>
 
-        {/* Layer 4: Animated Clickable Packet Envelopes */}
+        {/* Layer 4: Packet Envelopes (animated or stationary when paused / reduced motion) */}
         <g>
           {scene.packets.map((packet) => {
             const bezier = edgeBeziers.get(packet.edgeId);
@@ -290,22 +323,31 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
         </g>
       </svg>
 
-      {/* Bottom Interactive Legend & X-Ray Hint */}
-      <div className="pointer-events-none absolute right-4 bottom-3 left-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 px-3 py-1.5 backdrop-blur-md">
+      {/* Stationary, Keyboard-Accessible Active Exchange Rows */}
+      {scene.exchanges && scene.exchanges.length > 0 && (
+        <ExchangeList
+          exchanges={scene.exchanges}
+          selectedInspectorId={selectedInspectorId}
+          onSelectExchange={(target) => onSelectInspector(target)}
+        />
+      )}
+
+      {/* Compact Color Key */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 px-3.5 py-1.5 text-[11px] text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="flex items-center gap-1.5">
             <span
               className="inline-block h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: 'var(--role-client)' }}
             />
-            Client / Agent
+            Caller
           </span>
           <span className="flex items-center gap-1.5">
             <span
               className="inline-block h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: 'var(--role-authority)' }}
             />
-            Central Authority
+            Central Issuer
           </span>
           <span className="flex items-center gap-1.5">
             <span
@@ -319,15 +361,14 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
               className="inline-block h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: 'var(--role-attacker)' }}
             />
-            Compromised
+            Refused / Compromised
           </span>
         </div>
 
-        <div className="pointer-events-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 px-3 py-1.5 backdrop-blur-md">
-          Click any <strong className="text-[var(--text-primary)]">moving packet</strong>,{' '}
-          <strong className="text-[var(--text-primary)]">node</strong>, or{' '}
-          <strong className="text-[var(--text-primary)]">arrow</strong> for live Token X-Ray
-        </div>
+        <span className="hidden sm:inline">
+          Use <kbd className="font-mono-tabular rounded border border-[var(--border-subtle)] px-1">←</kbd>{' '}
+          <kbd className="font-mono-tabular rounded border border-[var(--border-subtle)] px-1">→</kbd> to step beats
+        </span>
       </div>
     </div>
   );

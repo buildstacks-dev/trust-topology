@@ -5,64 +5,295 @@ import type {
   InspectorTargetData,
   PacketSpec,
   ResolvedScene,
+  StationaryExchangeRow,
 } from '../../lib/sceneTypes';
 import { getVerticalColumnLayout } from '../../lib/geometry';
 import { buildStaticApiKey } from '../../lib/tokenGenerator';
-import { getClientName, getServiceName } from './sharedNames';
+import { getClientName, getServiceName, toHostSlug } from './sharedNames';
+
+export type ExposureMode = 'none' | 'single-key' | 'keystore';
 
 export interface Ch1State extends Record<string, unknown> {
   clients: number;
   services: number;
-  leakActive: boolean;
+  exposureMode: ExposureMode;
+}
+
+function maskKey(key: string): string {
+  return `${key.slice(0, 12)}••••••••${key.slice(-4)}`;
 }
 
 export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
   id: 'ch1-naive-mesh',
   number: 1,
-  shortTitle: 'N×M Direct Mesh',
-  title: 'Direct Trust & The N × M Wall',
-  subtitle: 'Why static passwords and pairwise API keys collapse at scale.',
+  shortTitle: 'API keys',
+  learnerQuestion: 'How does an API recognize its caller?',
+  technicalSubtitle: 'Direct pairwise trust · Static API keys',
+  timelineLabel: 'Pattern · still in use',
+  pathGroup: 'foundations',
+  v2Pilot: true,
+  title: 'How does an API recognize its caller?',
+  subtitle: 'Follow one request, count pairwise secrets, and test a key leak.',
   track: 'foundations',
-  trackLabel: 'Foundations • Human & Machine',
+  trackLabel: 'Foundations · Pattern still in use',
   implemented: true,
   initialState: {
     clients: 3,
     services: 3,
-    leakActive: false,
+    exposureMode: 'none',
   },
   steps: [
     {
-      id: 'ch1-step-1',
-      title: '1. Pairwise Static Secrets',
+      id: 'ch1-beat-1',
+      title: 'How does Orders recognize Checkout?',
       explanation:
-        'Every client holds a dedicated static API key for every service it calls. At 3 × 3 = 9 secrets, direct verification feels harmless: each API checks its own local secret table.',
-      architectNote:
-        'Notice that authentication and authorization are fused: possessing the raw key is both proof of identity and blanket permission.',
+        'A customer clicks Buy. Checkout asks the Orders API you maintain to create an order—but anyone who knows the address can send POST /orders.',
+      primaryActionLabel: 'Show the request',
+      startStill: true,
+      visibleControlIds: [],
+      audioSrc: '/audio/ch1-b1.mp3',
+      cues: [
+        {
+          id: 'ch1-b1-c1',
+          text: 'A customer clicks Buy. A moment later, a request reaches the service you maintain.',
+          startSec: 0.0,
+          endSec: 4.78,
+          highlightNodes: ['service-0'],
+          durationMs: 4780,
+        },
+        {
+          id: 'ch1-b1-c2',
+          text: 'It asks you to create an order. That’s what Checkout usually asks for.',
+          startSec: 4.78,
+          endSec: 8.86,
+          highlightNodes: ['client-0'],
+          highlightEdges: ['edge-0-0'],
+          durationMs: 4080,
+        },
+        {
+          id: 'ch1-b1-c3',
+          text: 'But anyone who knows the address can ask the same thing. What could Checkout send that your service would recognize?',
+          startSec: 8.86,
+          endSec: 15.62,
+          highlightNodes: ['client-0', 'service-0'],
+          highlightEdges: ['edge-0-0'],
+          durationMs: 6760,
+        },
+      ],
     },
     {
-      id: 'ch1-step-2',
-      title: '2. The Quadratic N × M Spiderweb',
+      id: 'ch1-beat-2',
+      title: 'Orders checks its key table',
       explanation:
-        'Drag the Clients (N) and Services (M) sliders upward. Credential count explodes quadratically (N × M): adding one new service forces secret injection into every caller.',
+        'Checkout sends the API key you gave it. Orders matches that key in its local table, checks its permission rule, and returns 201 Created.',
+      teachingNote:
+        'Finding the key tells Orders which caller the key was issued to. A separate rule decides whether that caller can create an order.',
+      quickCheck: {
+        question: 'If Checkout had read-only access, should POST /orders succeed?',
+        yesIsCorrect: false,
+        explanation:
+          'Recognizing Checkout (authentication) is separate from permitting POST /orders (authorization). Orders should refuse with 403.',
+      },
       architectNote:
-        'At 20 clients × 20 microservices, teams juggle 400 long-lived secrets across CI variables, Kubernetes secrets, and service verifier databases.',
+        'Real-world API keys can carry narrower scopes and configured expiration dates. In this opening example, these keys have neither restriction so we can isolate the pairwise scaling trade-off.',
+      inspectButtonLabel: 'Inspect exchange',
+      inspectDefaultTab: 'verdict',
+      visibleControlIds: [],
+      audioSrc: '/audio/ch1-b2.mp3',
+      cues: [
+        {
+          id: 'ch1-b2-c1',
+          text: 'Checkout attaches an API key you issued to its team earlier.',
+          startSec: 0.0,
+          endSec: 4.25,
+          highlightNodes: ['client-0'],
+          highlightEdges: ['edge-0-0'],
+          durationMs: 4250,
+        },
+        {
+          id: 'ch1-b2-c2',
+          text: 'Orders looks that key up in its own table and recognizes Checkout.',
+          startSec: 4.25,
+          endSec: 8.93,
+          highlightNodes: ['service-0'],
+          durationMs: 4680,
+        },
+        {
+          id: 'ch1-b2-c3',
+          text: 'A separate permission rule confirms Checkout is allowed to create an order, so Orders returns 201 Created. Simple for one pair of services.',
+          startSec: 8.93,
+          endSec: 18.79,
+          highlightNodes: ['service-0'],
+          highlightEdges: ['edge-0-0'],
+          durationMs: 9860,
+        },
+      ],
     },
     {
-      id: 'ch1-step-3',
-      title: '3. Static Key Leak & Unbounded Blast Radius',
+      id: 'ch1-beat-3',
+      title: 'What happens when Inventory joins?',
       explanation:
-        'Static keys never expire (TTL: ∞). When a client environment or shared build log leaks keys, every unlocked service stays exposed until operators manually rotate secrets on both ends.',
+        'Three callers (Checkout, Billing, Deploy CLI) each call three services (Orders, Ledger, Users). With one distinct key per pair, that takes 9 keys.',
+      postRevealExplanation:
+        '9 → 12 pairwise keys. Inventory needed 3 new keys—one for each caller—while the original 9 kept working untouched.',
+      prediction: {
+        id: 'ch1-pred-fourth-service',
+        prompt:
+          'Inventory API joins as a fourth service, and all three callers need it. How many new keys will the team issue?',
+        options: [
+          {
+            id: '1-key',
+            label: '1 new key',
+            isCorrect: false,
+            feedback:
+              'Under pairwise trust (one distinct key per caller/service pair), Inventory needs a separate key for each of the 3 callers.',
+          },
+          {
+            id: '3-keys',
+            label: '3 new keys',
+            isCorrect: true,
+            feedback:
+              'Checkout, Billing, and Deploy CLI each need a new key for Inventory API, bringing the total from 9 to 12.',
+          },
+          {
+            id: '4-keys',
+            label: '4 new keys',
+            isCorrect: false,
+            feedback:
+              'Only 3 callers exist right now, so adding Inventory requires 3 new keys—one per caller.',
+          },
+        ],
+        skipLabel: 'Skip',
+        revealStatePatch: { services: 4 },
+      },
+      tryItPrompt:
+        'Add another caller or service to see which teams must issue new pairwise keys.',
+      tryItButtonLabel: 'Try scaling',
+      inspectButtonLabel: 'Inspect exchange',
+      deferTryItUntilReveal: true,
+      visibleControlIds: ['clients', 'services'],
+      audioSrc: '/audio/ch1-b3.mp3',
+      revealAudioSrc: '/audio/ch1-b3-reveal.mp3',
+      cues: [
+        {
+          id: 'ch1-b3-c1',
+          text: 'Now your system has three callers and three services. With one distinct secret per pair, the team maintains nine pairwise keys.',
+          startSec: 0.0,
+          endSec: 9.42,
+          highlightNodes: ['client-0', 'client-1', 'client-2'],
+          durationMs: 9420,
+        },
+        {
+          id: 'ch1-b3-c2',
+          text: 'Next, a fourth service, Inventory API, joins, and all three callers need to reach it.',
+          startSec: 9.42,
+          endSec: 15.72,
+          highlightNodes: ['service-0', 'service-1', 'service-2'],
+          durationMs: 6300,
+        },
+        {
+          id: 'ch1-b3-c3',
+          text: 'Before we wire it up, how many new keys will the team have to issue?',
+          startSec: 15.72,
+          endSec: 20.76,
+          durationMs: 5040,
+        },
+      ],
+      revealCues: [
+        {
+          id: 'ch1-b3-r1',
+          text: 'Three new keys: one for Checkout, one for Billing, and one for Deploy CLI.',
+          startSec: 0.0,
+          endSec: 5.61,
+          highlightNodes: ['service-3'],
+          highlightEdges: ['edge-0-3', 'edge-1-3', 'edge-2-3'],
+          durationMs: 5610,
+        },
+        {
+          id: 'ch1-b3-r2',
+          text: 'That takes the team from nine keys to twelve, while the original nine keep working untouched.',
+          startSec: 5.61,
+          endSec: 12.65,
+          highlightNodes: ['service-3'],
+          durationMs: 7040,
+        },
+      ],
+    },
+    {
+      id: 'ch1-beat-4',
+      title: 'What if Checkout’s keys leak?',
+      explanation:
+        'Follow Checkout’s row to compare leaking one key versus exposing Checkout’s entire key store when keys have no expiry.',
+      tryItPrompt:
+        'Switch between one exposed key and Checkout’s whole key store to see which services stay unaffected.',
+      inspectButtonLabel: 'Inspect exposed request',
+      visibleControlIds: ['exposureMode'],
       architectNote:
-        'Because static keys lack cryptographic binding or short TTLs, incident response requires coordinated secret rotation with potential production downtime.',
+        'Rotating static pairwise secrets safely requires dual-key overlap or coordinated deploys across both caller and receiver.',
+      audioSrc: '/audio/ch1-b4.mp3',
+      cues: [
+        {
+          id: 'ch1-b4-c1',
+          text: 'Now imagine Checkout’s environment is exposed in a log or container dump.',
+          startSec: 0.0,
+          endSec: 5.05,
+          highlightNodes: ['client-0'],
+          durationMs: 5050,
+        },
+        {
+          id: 'ch1-b4-c2',
+          text: 'Follow Checkout’s row across the diagram.',
+          startSec: 5.05,
+          endSec: 7.89,
+          highlightEdges: ['edge-0-0', 'edge-0-1', 'edge-0-2', 'edge-0-3'],
+          durationMs: 2840,
+        },
+        {
+          id: 'ch1-b4-c3',
+          text: 'Because these example keys have no expiry, every service whose key was exposed keeps accepting requests until both sides rotate the secret.',
+          startSec: 7.89,
+          endSec: 17.5,
+          highlightNodes: ['service-0', 'service-1', 'service-2', 'service-3'],
+          durationMs: 9610,
+        },
+      ],
+    },
+    {
+      id: 'ch1-beat-5',
+      title: 'What happens when Shipping joins?',
+      explanation:
+        'Inventory took 3 new keys, and Shipping will need another secret from every caller (N × M)—could a new service trust one central issuer instead?',
+      visibleControlIds: ['clients', 'services'],
+      tryItPrompt:
+        'Test how pairwise secrets grow as N callers and M services scale.',
+      audioSrc: '/audio/ch1-b5.mp3',
+      cues: [
+        {
+          id: 'ch1-b5-c1',
+          text: 'Inventory took three new keys. Next week, Shipping joins, and every caller needs another secret.',
+          startSec: 0.0,
+          endSec: 7.03,
+          highlightNodes: ['client-0', 'service-0'],
+          durationMs: 7030,
+        },
+        {
+          id: 'ch1-b5-c2',
+          text: 'In a fully connected mesh, adding services multiplies keys across every team. There has to be a cleaner way for a service to trust a caller without holding its secret.',
+          startSec: 7.03,
+          endSec: 19.27,
+          highlightNodes: ['client-0', 'service-0'],
+          durationMs: 12240,
+        },
+      ],
     },
   ],
   controls: [
     {
       id: 'clients',
       type: 'slider',
-      label: 'Clients (N)',
+      label: 'Callers (N)',
       min: 1,
-      max: 20,
+      max: 12,
       step: 1,
     },
     {
@@ -70,354 +301,526 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
       type: 'slider',
       label: 'Services (M)',
       min: 1,
-      max: 20,
+      max: 12,
       step: 1,
     },
     {
-      id: 'leakActive',
-      type: 'toggle',
-      label: 'Leak 1 Key Vault',
-      activeLabel: 'Key Leak Active (Click to Reset)',
-      variant: 'danger',
+      id: 'exposureMode',
+      type: 'segmented',
+      label: 'Exposure scope on Checkout’s row',
+      options: [
+        { value: 'none', label: 'No leak' },
+        { value: 'single-key', label: '1 key (Orders)' },
+        { value: 'keystore', label: 'Key store (all)' },
+      ],
     },
   ],
   onStepEnter: (stepIndex, prev) => {
-    if (stepIndex === 0) {
-      return { ...prev, clients: 3, services: 3, leakActive: false };
-    }
-    if (stepIndex === 1) {
-      return {
-        ...prev,
-        clients: Math.max(prev.clients, 8),
-        services: Math.max(prev.services, 8),
-        leakActive: false,
-      };
+    if (stepIndex === 0 || stepIndex === 1) {
+      return { ...prev, clients: 1, services: 1, exposureMode: 'none' };
     }
     if (stepIndex === 2) {
-      return {
-        ...prev,
-        clients: Math.max(prev.clients, 6),
-        services: Math.max(prev.services, 6),
-        leakActive: true,
-      };
+      return { ...prev, clients: 3, services: 3, exposureMode: 'none' };
     }
-    return prev;
+    if (stepIndex === 3) {
+      return { ...prev, clients: 3, services: 4, exposureMode: 'keystore' };
+    }
+    return { ...prev, clients: 3, services: 4, exposureMode: 'none' };
   },
-  resolveScene: (state): ResolvedScene => {
-    const N = Math.max(1, Math.min(20, Number(state.clients) || 3));
-    const M = Math.max(1, Math.min(20, Number(state.services) || 3));
-    const leakActive = Boolean(state.leakActive);
-    const totalCredentials = N * M;
+  resolveScene: (state, stepIndex, meta): ResolvedScene => {
+    const isSinglePairBeat = stepIndex <= 1;
+    const N = isSinglePairBeat
+      ? 1
+      : Math.max(1, Math.min(12, Number(state.clients) || 3));
+    const M = isSinglePairBeat
+      ? 1
+      : Math.max(1, Math.min(12, Number(state.services) || 3));
+    const exposureMode: ExposureMode =
+      stepIndex === 3
+        ? state.exposureMode === 'none' ||
+          state.exposureMode === 'single-key' ||
+          state.exposureMode === 'keystore'
+          ? state.exposureMode
+          : 'keystore'
+        : 'none';
+
+    const totalSecrets = N * M;
+    const isPredictionRevealed =
+      stepIndex === 2 && Boolean(meta?.predictionResolved) && M >= 4;
 
     const clientLayout = getVerticalColumnLayout(N);
     const serviceLayout = getVerticalColumnLayout(M);
 
+    const checkoutName = getClientName(0);
+    const ordersName = getServiceName(0);
+    const primaryKey = buildStaticApiKey('checkout', 'orders-api');
+    const maskedPrimaryKey = maskKey(primaryKey);
+
     const nodes: ActorNodeSpec[] = [];
     const edges: EdgeSpec[] = [];
     const packets: PacketSpec[] = [];
+    const exchanges: StationaryExchangeRow[] = [];
+
+    const buildPairInspector = (
+      cIdx: number,
+      sIdx: number,
+      compromised: boolean,
+      awaitingKey: boolean
+    ): InspectorTargetData => {
+      const cName = getClientName(cIdx);
+      const sName = getServiceName(sIdx);
+      const host = `${toHostSlug(sName)}.internal`;
+      const rawKey = buildStaticApiKey(toHostSlug(cName), toHostSlug(sName));
+      const masked = maskKey(rawKey);
+      const op = sIdx === 0 ? 'POST /orders' : 'GET /records';
+
+      return {
+        id: `ch1-pair-${cIdx}-${sIdx}-${compromised}-${awaitingKey}`,
+        kind: 'packet',
+        title: awaitingKey
+          ? `Unauthenticated request (${cName} → ${sName})`
+          : compromised
+            ? `Exposed key accepted (${cName}’s key → ${sName})`
+            : `Pairwise API key (${cName} → ${sName})`,
+        subtitle: awaitingKey
+          ? 'No credential attached yet'
+          : compromised
+            ? 'Stolen key has no expiry — receiver accepts it'
+            : 'Verified against receiver’s local key table',
+        senderLabel: compromised ? `Stolen ${cName} key` : cName,
+        receiverLabel: sName,
+        verdictLabel: awaitingKey
+          ? 'Awaiting key'
+          : compromised
+            ? 'Compromised · Accepted'
+            : 'Allowed · 201',
+        verdictTone: awaitingKey
+          ? 'pending'
+          : compromised
+            ? 'compromised'
+            : 'allowed',
+        verdictSentence: awaitingKey
+          ? `${sName} has no proof of who sent ${op} yet.`
+          : compromised
+            ? `${sName} accepted ${cName}’s exposed key because it matches its local table and has no expiry.`
+            : `${sName} recognized ${cName}’s key in its local table and allowed ${op}.`,
+        summary: awaitingKey
+          ? `A customer clicked Buy, and ${cName} needs to call ${op} on ${sName}.`
+          : compromised
+            ? `Because these example keys have no expiration and no caller binding, ${sName} cannot tell an attacker apart from ${cName} until rotated on both sides.`
+            : `${cName} sent its assigned static key over TLS. ${sName} matched the key hash to "${cName}" and checked its local permission rule.`,
+        whyItMatters: awaitingKey
+          ? 'Every chapter returns to one question: why would the receiver trust this request?'
+          : 'Pairwise secrets work cleanly for one pair, but multiply as N × M across a fully connected mesh.',
+        askQuestions: [
+          {
+            question: 'Who issued this?',
+            answer: `${sName}’s team generated this static key and handed it out-of-band to ${cName}.`,
+          },
+          {
+            question: 'Who checks it?',
+            answer: `${sName} checks it locally against its own key table—no central authority is involved.`,
+          },
+          {
+            question: 'What happens if it expires?',
+            answer:
+              'These example keys have no configured expiry, so a leaked key keeps working until operators rotate it on both sides.',
+          },
+        ],
+        http: awaitingKey
+          ? undefined
+          : {
+              method: sIdx === 0 ? 'POST' : 'GET',
+              url: `https://${host}/v1/${sIdx === 0 ? 'orders' : 'records'}`,
+              headers: {
+                Host: host,
+                Authorization: `ApiKey ${rawKey}`,
+                'Content-Type': 'application/json',
+              },
+              maskedHeaders: {
+                Host: host,
+                Authorization: `ApiKey ${masked}`,
+                'Content-Type': 'application/json',
+              },
+              body:
+                sIdx === 0
+                  ? { item_id: 'sku_4821', quantity: 1 }
+                  : undefined,
+              responseStatus: compromised
+                ? '201 Created (Accepted stolen key!)'
+                : sIdx === 0
+                  ? '201 Created'
+                  : '200 OK',
+              responseBody: {
+                matched_caller: cName,
+                permission_checked:
+                  sIdx === 0 ? 'orders:create' : 'records:read',
+                decision: 'allowed',
+              },
+              transportNote:
+                'Simulated application-layer HTTP inside TLS. One moving diagram envelope represents this logical request, not a single TCP packet.',
+            },
+        token: awaitingKey
+          ? undefined
+          : {
+              rawToken: rawKey,
+              maskedToken: masked,
+              isExampleData: true,
+              tokenTypeLabel: 'Static Pairwise API Key (Example Data)',
+              opaquePreview: {
+                format: 'Opaque random string (carries no readable claims)',
+                prefix: 'sk_live_',
+                expiry_in_example: 'none (until manual rotation)',
+              },
+              receiverRecordsLabel: `Stored by ${sName} (Not Inside the Key)`,
+              receiverRecords: {
+                key_hash_owner: cName,
+                allowed_action: sIdx === 0 ? 'orders:create' : 'records:read',
+                status: compromised ? 'active (still trusted!)' : 'active',
+                total_callers_in_table: N,
+              },
+              claimAnnotations: [
+                {
+                  claim: 'expiry_in_example',
+                  label: 'No Configured Expiry',
+                  whyItMatters:
+                    'Real keys can be configured with expiry dates; these example keys stay valid indefinitely until rotated.',
+                  highlight: compromised ? 'danger' : 'warn',
+                },
+              ],
+            },
+      };
+    };
 
     for (let i = 0; i < N; i++) {
       const cName = getClientName(i);
-      const isLeakedOrigin = leakActive && i === 0;
+      const isCheckoutCompromised = exposureMode !== 'none' && i === 0;
       nodes.push({
         id: `client-${i}`,
         role: 'client',
         label: cName,
         subtitle:
           clientLayout.density === 'standard'
-            ? `env: ${M} static API keys`
+            ? stepIndex === 0
+              ? 'Customer clicked Buy'
+              : `Holds ${M} pairwise ${M === 1 ? 'key' : 'keys'}`
             : undefined,
-        x: 165,
+        x: 175,
         y: clientLayout.ys[i],
         density: clientLayout.density,
-        badge: isLeakedOrigin ? 'LEAKED' : `${M} ${M === 1 ? 'key' : 'keys'}`,
-        status: isLeakedOrigin ? 'compromised' : i === 0 ? 'active' : 'normal',
-        inspector: {
-          id: `inspect-client-${i}`,
-          kind: 'node',
-          title: `Client Workload: ${cName}`,
-          subtitle: `Holds ${M} pairwise static secrets in environment memory`,
-          summary: `${cName} must store ${M} distinct static API keys—one for every downstream service it talks to. Any container dump or debug log risks exposing all ${M} keys simultaneously.`,
-          whyItMatters:
-            'Every time a new service (M + 1) launches in your architecture, this client must be reconfigured and redeployed with another secret.',
-          token: {
-            tokenTypeLabel: `Client Secret Store (${M} Static Keys)`,
-            opaquePreview: {
-              workload: cName,
-              injected_env_keys: M,
-              sample_key: buildStaticApiKey(cName, getServiceName(0)),
-              expires_at: null,
-              rotation_mechanism: 'Manual secret rollout + restart',
-            },
-            claimAnnotations: [
-              {
-                claim: 'injected_env_keys',
-                label: 'O(M) Secrets Per Caller',
-                whyItMatters:
-                  'Each client carries M static credentials, creating N × M total secret placements across the fleet.',
-                highlight: 'warn',
-              },
-              {
-                claim: 'expires_at',
-                label: 'Zero Expiration',
-                whyItMatters:
-                  'Static API keys remain valid forever unless an operator revokes and replaces them.',
-                highlight: 'danger',
-              },
-            ],
-          },
-        },
+        badge: isCheckoutCompromised
+          ? exposureMode === 'single-key'
+            ? '1 KEY LEAKED'
+            : 'KEY STORE LEAKED'
+          : stepIndex === 0
+            ? 'CALLER'
+            : `${M} ${M === 1 ? 'key' : 'keys'}`,
+        status: isCheckoutCompromised
+          ? 'compromised'
+          : i === 0
+            ? 'active'
+            : 'normal',
+        inspector: buildPairInspector(
+          i,
+          0,
+          isCheckoutCompromised,
+          stepIndex === 0
+        ),
       });
     }
 
     for (let j = 0; j < M; j++) {
       const sName = getServiceName(j);
-      const isUnlockedByLeak = leakActive;
+      const isNewFourthService = isPredictionRevealed && j === 3;
+      const isExposedService =
+        (exposureMode === 'single-key' && j === 0) ||
+        exposureMode === 'keystore';
+
       nodes.push({
         id: `service-${j}`,
         role: 'resource',
         label: sName,
         subtitle:
           serviceLayout.density === 'standard'
-            ? `verifier DB: ${N} client hashes`
+            ? stepIndex === 0
+              ? 'Service you maintain'
+              : isExposedService
+                ? 'Still accepts stolen key'
+                : `Local table: ${N} ${N === 1 ? 'key' : 'keys'}`
             : undefined,
-        x: 835,
+        x: 825,
         y: serviceLayout.ys[j],
         density: serviceLayout.density,
-        badge: isUnlockedByLeak ? 'UNLOCKED' : `${N} ${N === 1 ? 'key' : 'keys'}`,
-        status: isUnlockedByLeak ? 'compromised' : j === 0 ? 'active' : 'normal',
-        inspector: {
-          id: `inspect-service-${j}`,
-          kind: 'node',
-          title: `Resource Service: ${sName}`,
-          subtitle: `Maintains local lookup table for ${N} callers`,
-          summary: `${sName} cannot trust a central authority—it must store and synchronize ${N} per-client API key hashes locally to authenticate incoming requests.`,
-          whyItMatters:
-            'Decentralized key tables drift out of sync, duplicate policy logic across M services, and delay emergency revocations.',
-          token: {
-            tokenTypeLabel: `Local Verifier Table (${N} Entries)`,
-            opaquePreview: {
-              service: sName,
-              registered_callers: N,
-              policy_model: 'Local ACL per static key',
-              compromised_access: isUnlockedByLeak,
-            },
-            claimAnnotations: [
-              {
-                claim: 'registered_callers',
-                label: 'Siloed Identity Registry',
-                whyItMatters:
-                  'Onboarding 1 new client requires writing a new key record into all M services.',
-                highlight: 'warn',
-              },
-            ],
-          },
-        },
+        badge: isExposedService
+          ? 'COMPROMISED'
+          : exposureMode !== 'none'
+            ? 'UNAFFECTED'
+            : isNewFourthService
+              ? 'NEW (+3 KEYS)'
+              : stepIndex === 0
+                ? 'RECEIVER'
+                : stepIndex === 1
+                  ? 'ALLOWED · 201'
+                  : `${N} ${N === 1 ? 'key' : 'keys'}`,
+        status: isExposedService
+          ? 'compromised'
+          : exposureMode !== 'none'
+            ? 'muted'
+            : isNewFourthService || (stepIndex === 1 && j === 0)
+              ? 'verified'
+              : j === 0
+                ? 'active'
+                : 'normal',
+        inspector: buildPairInspector(0, j, isExposedService, stepIndex === 0),
       });
     }
 
-    const primaryClientName = getClientName(0);
-    const primaryServiceName = getServiceName(0);
-    const primaryApiKey = buildStaticApiKey(primaryClientName, primaryServiceName);
-
-    const buildStaticPacketInspector = (
-      cIdx: number,
-      sIdx: number,
-      leaked: boolean
-    ): InspectorTargetData => {
-      const cName = getClientName(cIdx);
-      const sName = getServiceName(sIdx);
-      const keyVal = buildStaticApiKey(cName, sName);
-      return {
-        id: `inspect-pkt-${cIdx}-${sIdx}`,
-        kind: 'packet',
-        title: leaked
-          ? `Leaked Static Key → ${sName} (200 OK Breach)`
-          : `Static API Key (${cName} → ${sName})`,
-        subtitle: leaked
-          ? 'Unexpiring bearer secret replayed from leaked environment'
-          : 'Long-lived shared secret sent on every HTTP call',
-        summary: leaked
-          ? `An attacker extracted ${cName}'s static credential (${keyVal.slice(0, 18)}…) from a CI log. Because static keys have no TTL or sender binding, ${sName} accepts it immediately.`
-          : `${cName} authenticates directly to ${sName} by sending a static shared API key in the Authorization header.`,
-        whyItMatters:
-          'Direct pairwise secrets couple authentication to every endpoint, scale as N × M, and turn a single leak into persistent unauthorized access.',
-        http: {
-          method: 'GET',
-          url: `https://${sName}.internal/v1/records`,
-          headers: {
-            Host: `${sName}.internal`,
-            Authorization: `ApiKey ${keyVal}`,
-            'X-Caller-Env': leaked ? 'unknown-external-ip' : cName,
-          },
-          responseStatus: leaked ? '200 OK (Unauthorized Access!)' : '200 OK',
-          responseBody: {
-            authenticated_via: 'local_static_key_table',
-            caller_assumed: cName,
-            key_ttl: 'infinite',
-            warning: leaked
-              ? 'Service cannot distinguish attacker from legitimate workload'
-              : 'Static secret transmitted over wire',
-          },
-        },
-        token: {
-          rawToken: keyVal,
-          tokenTypeLabel: 'Opaque Static API Key (Shared Secret)',
-          opaquePreview: {
-            prefix: 'sk_live_',
-            owner: cName,
-            target_service: sName,
-            ttl: '∞ (Never Expires)',
-            total_mesh_secrets: totalCredentials,
-            status: leaked ? 'COMPROMISED — ROTATION REQUIRED' : 'ACTIVE',
-          },
-          claimAnnotations: [
-            {
-              claim: 'ttl',
-              label: 'Infinite Lifetime',
-              whyItMatters:
-                'Unlike a 45-second or 1-hour token, a leaked static key works months later until manually rotated.',
-              highlight: 'danger',
-            },
-            {
-              claim: 'total_mesh_secrets',
-              label: `${N} × ${M} = ${totalCredentials} Secrets`,
-              whyItMatters:
-                'Quadratic credential growth makes automated auditing and rotation intractable at microservice scale.',
-              highlight: 'warn',
-            },
-          ],
-        },
-      };
-    };
-
-    // Build all N x M pairwise edges
     for (let i = 0; i < N; i++) {
       for (let j = 0; j < M; j++) {
-        const edgeId = `edge-${i}-${j}`;
-        const isLeakedEdge = leakActive && i === 0;
-        const isPrimaryDemoEdge =
-          !leakActive &&
-          ((i === 0 && j === 0) ||
-            (N > 1 && M > 1 && i === N - 1 && j === M - 1));
+        const isCompromisedEdge =
+          i === 0 &&
+          ((exposureMode === 'single-key' && j === 0) ||
+            exposureMode === 'keystore');
+        const isNewInventoryEdge = isPredictionRevealed && j === 3;
+        const isPrimaryEdge = i === 0 && j === 0;
 
-        const status: EdgeSpec['status'] = isLeakedEdge
+        const status: EdgeSpec['status'] = isCompromisedEdge
           ? 'compromised'
-          : isPrimaryDemoEdge
+          : isNewInventoryEdge
             ? 'active'
-            : 'mesh-bg';
+            : isPrimaryEdge && exposureMode === 'none'
+              ? stepIndex === 1
+                ? 'verified'
+                : 'active'
+              : 'mesh-bg';
 
-        const inspector =
-          isLeakedEdge || isPrimaryDemoEdge || totalCredentials <= 25
-            ? buildStaticPacketInspector(i, j, isLeakedEdge)
-            : undefined;
+        const inspector = buildPairInspector(
+          i,
+          j,
+          isCompromisedEdge,
+          stepIndex === 0
+        );
 
         edges.push({
-          id: edgeId,
+          id: `edge-${i}-${j}`,
           from: `client-${i}`,
           to: `service-${j}`,
           status,
+          dashed: stepIndex === 0,
+          label:
+            isPrimaryEdge && stepIndex === 0
+              ? 'POST /orders'
+              : isPrimaryEdge && stepIndex === 1
+                ? 'POST /orders · ApiKey'
+                : undefined,
           inspector,
         });
       }
     }
 
-    // Add crisp animated packets on representative routes (cap to 4 packets for 60fps clarity)
-    if (leakActive) {
-      const stepStride = Math.max(1, Math.floor(M / 3));
-      const targetIndices = Array.from(
-        new Set([0, Math.min(M - 1, stepStride), M - 1])
-      ).slice(0, 3);
-
-      targetIndices.forEach((sIdx, idx) => {
-        packets.push({
-          id: `pkt-leak-0-${sIdx}`,
-          edgeId: `edge-0-${sIdx}`,
-          kind: 'static_key',
-          label: 'LEAKED KEY',
-          ttlLabel: '∞',
-          status: 'compromised',
-          delay: idx * 0.24,
-          inspector: buildStaticPacketInspector(0, sIdx, true),
-        });
+    if (stepIndex === 0) {
+      const insp = buildPairInspector(0, 0, false, true);
+      exchanges.push({
+        id: 'ex-ch1-b1',
+        edgeId: 'edge-0-0',
+        sender: checkoutName,
+        receiver: ordersName,
+        operation: 'POST /orders',
+        verdictLabel: 'Awaiting key',
+        verdictTone: 'pending',
+        inspector: insp,
       });
-    } else {
+    } else if (exposureMode === 'single-key') {
+      const insp = buildPairInspector(0, 0, true, false);
       packets.push({
-        id: 'pkt-static-primary',
+        id: 'pkt-leak-orders',
         edgeId: 'edge-0-0',
         kind: 'static_key',
-        label: primaryApiKey.slice(0, 12),
-        ttlLabel: '∞',
-        status: 'normal',
-        delay: 0,
-        inspector: buildStaticPacketInspector(0, 0, false),
+        label: 'Leaked Orders key',
+        ttlLabel: 'no exp',
+        status: 'compromised',
+        inspector: insp,
       });
-
-      if (N >= 2 && M >= 2) {
-        const c2 = N - 1;
-        const s2 = M - 1;
-        packets.push({
-          id: `pkt-static-secondary-${c2}-${s2}`,
-          edgeId: `edge-${c2}-${s2}`,
-          kind: 'static_key',
-          label: buildStaticApiKey(getClientName(c2), getServiceName(s2)).slice(
-            0,
-            12
-          ),
-          ttlLabel: '∞',
-          status: 'normal',
-          delay: 0.45,
-          inspector: buildStaticPacketInspector(c2, s2, false),
+      exchanges.push({
+        id: 'ex-leak-orders',
+        edgeId: 'edge-0-0',
+        sender: 'Stolen Checkout key',
+        receiver: ordersName,
+        operation: 'POST /orders',
+        verdictLabel: 'Compromised',
+        verdictTone: 'compromised',
+        inspector: insp,
+      });
+      if (M > 1) {
+        const safeInsp = buildPairInspector(0, 1, false, false);
+        exchanges.push({
+          id: 'ex-safe-ledger',
+          edgeId: 'edge-0-1',
+          sender: 'Stolen Orders key',
+          receiver: getServiceName(1),
+          operation: 'GET /records',
+          verdictLabel: 'Unaffected · 401',
+          verdictTone: 'allowed',
+          inspector: {
+            ...safeInsp,
+            verdictLabel: 'Unaffected · 401',
+            verdictTone: 'allowed',
+            verdictSentence: `${getServiceName(1)} rejects Checkout’s Orders key because each service holds a distinct pairwise secret.`,
+          },
         });
       }
+    } else if (exposureMode === 'keystore') {
+      const indices = Array.from({ length: Math.min(M, 3) }, (_, k) => k);
+      indices.forEach((sIdx, k) => {
+        const insp = buildPairInspector(0, sIdx, true, false);
+        packets.push({
+          id: `pkt-keystore-${sIdx}`,
+          edgeId: `edge-0-${sIdx}`,
+          kind: 'static_key',
+          label: 'Exposed key',
+          ttlLabel: 'no exp',
+          status: 'compromised',
+          delay: k * 0.25,
+          inspector: insp,
+        });
+      });
+      for (let sIdx = 0; sIdx < Math.min(M, 4); sIdx++) {
+        const insp = buildPairInspector(0, sIdx, true, false);
+        exchanges.push({
+          id: `ex-ks-${sIdx}`,
+          edgeId: `edge-0-${sIdx}`,
+          sender: 'Exposed Checkout key',
+          receiver: getServiceName(sIdx),
+          operation: sIdx === 0 ? 'POST /orders' : 'GET /records',
+          verdictLabel: 'Compromised',
+          verdictTone: 'compromised',
+          inspector: insp,
+        });
+      }
+    } else if (isPredictionRevealed) {
+      for (let i = 0; i < Math.min(N, 3); i++) {
+        const insp = buildPairInspector(i, 3, false, false);
+        if (i === 0 || i === 2) {
+          packets.push({
+            id: `pkt-new-inv-${i}`,
+            edgeId: `edge-${i}-3`,
+            kind: 'static_key',
+            label: 'New key',
+            delay: i === 0 ? 0 : 0.48,
+            inspector: insp,
+          });
+        }
+        exchanges.push({
+          id: `ex-new-inv-${i}`,
+          edgeId: `edge-${i}-3`,
+          sender: getClientName(i),
+          receiver: getServiceName(3),
+          operation: 'New pairwise key',
+          verdictLabel: 'Issued (+1)',
+          verdictTone: 'info',
+          inspector: insp,
+        });
+      }
+    } else {
+      const insp = buildPairInspector(0, 0, false, false);
+      packets.push({
+        id: 'pkt-ch1-primary',
+        edgeId: 'edge-0-0',
+        kind: 'static_key',
+        label: maskedPrimaryKey.slice(0, 12),
+        ttlLabel: 'no exp',
+        status: stepIndex === 1 ? 'verified' : 'normal',
+        inspector: insp,
+      });
+      exchanges.push({
+        id: 'ex-ch1-primary',
+        edgeId: 'edge-0-0',
+        sender: checkoutName,
+        receiver: ordersName,
+        operation: 'POST /orders',
+        verdictLabel: 'Allowed · 201',
+        verdictTone: 'allowed',
+        inspector: insp,
+      });
     }
 
-    const defaultInspector = packets[0].inspector;
+    let tryItOutcome: string | undefined;
+    if (stepIndex === 2 || stepIndex === 4) {
+      const svcNames = Array.from({ length: Math.min(M, 4) }, (_, j) =>
+        getServiceName(j)
+      ).join(', ');
+      tryItOutcome = `${N} callers × ${M} services = ${totalSecrets} pairwise secrets. Adding 1 more caller touches all ${M} services (${svcNames}${M > 4 ? ', …' : ''}).`;
+    } else if (stepIndex === 3) {
+      tryItOutcome =
+        exposureMode === 'none'
+          ? 'No secrets leaked.'
+          : exposureMode === 'single-key'
+            ? `1 exposed key affects only Orders API (1 of ${M} services).`
+            : `Checkout’s key store affects all ${M} services on its row.`;
+    }
+
+    const metrics = isSinglePairBeat
+      ? [
+          {
+            label: 'Exchange',
+            value: 'Checkout → Orders API',
+            tone: 'accent' as const,
+          },
+          {
+            label: 'Verdict',
+            value: stepIndex === 0 ? 'Awaiting key' : 'Allowed · 201',
+            tone: stepIndex === 0 ? ('warn' as const) : ('good' as const),
+          },
+        ]
+      : [
+          { label: 'Callers', value: String(N), tone: 'neutral' as const },
+          { label: 'Services', value: String(M), tone: 'neutral' as const },
+          {
+            label: 'Pairwise Secrets',
+            value: isPredictionRevealed
+              ? `9 → ${totalSecrets}`
+              : String(totalSecrets),
+            subvalue: stepIndex >= 4 ? `(${N} × ${M})` : undefined,
+            tone:
+              exposureMode !== 'none'
+                ? ('danger' as const)
+                : isPredictionRevealed
+                  ? ('accent' as const)
+                  : ('neutral' as const),
+          },
+        ];
+
+    const primaryEx = exchanges[0];
 
     return {
       nodes,
       edges,
       packets,
-      metrics: [
-        {
-          label: 'Clients (N)',
-          value: String(N),
-          tone: 'neutral',
-        },
-        {
-          label: 'Services (M)',
-          value: String(M),
-          tone: 'neutral',
-        },
-        {
-          label: 'Total Static Secrets (N × M)',
-          value: String(totalCredentials),
-          subvalue:
-            totalCredentials >= 100
-              ? 'Spiderweb overload'
-              : totalCredentials >= 25
-                ? 'Quadratic growth'
-                : 'Pairwise mesh',
-          tone:
-            leakActive || totalCredentials >= 64
-              ? 'danger'
-              : totalCredentials >= 20
-                ? 'warn'
-                : 'accent',
-        },
-      ],
-      canvasBanner: leakActive
-        ? {
-            text: `KEY VAULT EXPOSED — ${M} ${M === 1 ? 'SERVICE' : 'SERVICES'} UNLOCKED (TTL: ∞)`,
-            tone: 'danger',
-          }
-        : totalCredentials >= 100
-          ? {
-              text: `${totalCredentials} PAIRWISE SECRETS TO ROTATE & SYNC`,
-              tone: 'warn',
-            }
-          : undefined,
-      defaultInspector,
+      exchanges,
+      metrics,
+      tryItOutcome,
+      focusedMiniScene: {
+        title: isSinglePairBeat
+          ? 'Focused exchange'
+          : `${N} × ${M} = ${totalSecrets} pairwise secrets`,
+        actors: [
+          {
+            label: primaryEx?.sender ?? checkoutName,
+            role: 'client',
+            badge: isSinglePairBeat ? 'Caller' : `${M} keys`,
+          },
+          {
+            label: primaryEx?.receiver ?? ordersName,
+            role: 'resource',
+            badge: isSinglePairBeat ? 'Receiver' : `${N} keys`,
+          },
+        ],
+        arrowLabel: primaryEx?.operation ?? 'POST /orders',
+        verdictLabel: primaryEx?.verdictLabel ?? 'Allowed',
+        verdictTone: primaryEx?.verdictTone ?? 'allowed',
+      },
+      defaultInspector:
+        exchanges[0]?.inspector ?? buildPairInspector(0, 0, false, false),
     };
   },
 };

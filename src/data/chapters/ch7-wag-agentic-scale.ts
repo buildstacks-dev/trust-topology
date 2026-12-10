@@ -5,6 +5,8 @@ import type {
   InspectorTargetData,
   PacketSpec,
   ResolvedScene,
+  StationaryExchangeRow,
+  VerificationCheckItem,
 } from '../../lib/sceneTypes';
 import { getVerticalColumnLayout } from '../../lib/geometry';
 import { buildSimulatedJwt } from '../../lib/tokenGenerator';
@@ -27,65 +29,197 @@ const AGENT_IDS = [
   'agent/2c75e9b4',
   'agent/5a40d8f7',
   'agent/0e83b1c6',
-  'agent/7c19f5a2',
-  'agent/4d62a8e3',
 ];
 
 export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
   id: 'ch7-wag',
   number: 7,
   shortTitle: 'WAG & ID-JAG',
-  title: 'The Agentic Explosion — Workload Authorization Grant (WAG) & ID-JAG',
+  learnerQuestion: 'Who is this short-lived agent acting for?',
+  technicalSubtitle: 'Workload and delegated identity · WAG-02 & ID-JAG-06',
+  timelineLabel: 'Internet-Draft · WAG-02 & ID-JAG-06 (2026)',
+  timelineSourceUrl:
+    'https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/',
+  timelineSourceLabel: 'WAG draft-02',
+  pathGroup: 'advanced',
+  title: 'Who is this short-lived agent acting for?',
   subtitle:
-    'Federating trust to the Workload IdP so 1,000 ephemeral AI agents authenticate with zero per-agent registration.',
+    'Federate ephemeral agents to one Workload IdP, distinguish autonomous from human-delegated agents, and revoke one agent without rotating keys.',
   track: 'agentic-scale',
-  trackLabel: 'Agentic Scale • Federated Workload Identity',
+  trackLabel: 'Agentic Scale · Internet-Drafts',
   implemented: true,
   initialState: {
-    agentCount: 12,
+    agentCount: 250,
     wagEnabled: false,
     principalMode: 'wag',
     revokeSingleAgent: false,
   },
   steps: [
     {
-      id: 'ch7-step-1',
-      title: '1. Classic Static Registration Breaks at Agent Scale',
+      id: 'ch7-beat-1',
+      title: 'What happens when a platform spawns 1,000 short-lived agents?',
       explanation:
-        'Spin up hundreds of ephemeral AI agents. Classic RFC 7523 requires pre-registering every client_id + public key at the AS—overflowing registries and tempting teams into 1 shared "god-key".',
-      architectNote:
-        'Drag "Spawn Ephemeral Agents" toward 1,000 in Classic Mode to see the static client registration table overflow.',
+        'Under a per-agent static registration deployment model, registering each ephemeral agent in the Authorization Server overflows client tables and pushes teams toward one shared key.',
+      primaryActionLabel: 'Federate with Workload IdP (WAG draft-02)',
+      startStill: true,
+      visibleControlIds: [],
+      audioSrc: '/audio/ch7-b1.mp3',
+      cues: [
+        {
+          id: 'ch7-b1-c1',
+          text: 'Classic machine registration works for dozens of services, but AI platforms spin up hundreds or thousands of short-lived agents.',
+          highlightNodes: ['agent-0', 'agent-1', 'agent-2'],
+          durationMs: 7000,
+        },
+        {
+          id: 'ch7-b1-c2',
+          text: 'Under a per-agent static registration model, the Authorization Server’s client table overflows—tempting teams to share one static god-key across every agent.',
+          highlightNodes: ['mcp-as'],
+          durationMs: 8000,
+        },
+      ],
     },
     {
-      id: 'ch7-step-2',
-      title: '2. Enable WAG: Collapse N × M a Second Time',
+      id: 'ch7-beat-2',
+      title: 'Register one Workload IdP instead of 1,000 agents',
       explanation:
-        'With WAG (draft-carleton-workload-authz-grant), admins register the Workload IdP once (iss + JWKS + tenant). The platform mints 45-second typ: oauth-wag+jwt grants for each ephemeral agent.',
-      architectNote:
-        'Zero per-agent provisioning: new agents authenticate on first contact via RFC 7523 jwt-bearer + RFC 8707 resource indicators.',
+        'With WAG (individual draft-carleton-workload-authz-grant-02), you register the Workload IdP once (iss + JWKS). The platform mints 45s typ: oauth-wag+jwt grants exchanged via RFC 7523 §2.1 jwt-bearer—with no refresh tokens.',
+      inspectButtonLabel: 'Inspect 45s WAG grant',
+      visibleControlIds: [],
+      audioSrc: '/audio/ch7-b2.mp3',
+      cues: [
+        {
+          id: 'ch7-b2-c1',
+          text: 'The Workload Authorization Grant draft—WAG draft 02—applies the trust collapse a second time.',
+          highlightNodes: ['workload-idp'],
+          durationMs: 6000,
+        },
+        {
+          id: 'ch7-b2-c2',
+          text: 'Instead of registering one thousand agents, you register one Workload Identity Provider once. The platform mints forty-five-second grants exchanged via RFC 7523 jwt-bearer, with no refresh tokens.',
+          highlightNodes: ['workload-idp', 'mcp-as'],
+          highlightEdges: ['widp-trust', 'agent-to-as-0'],
+          durationMs: 11000,
+        },
+      ],
     },
     {
-      id: 'ch7-step-3',
-      title: '3. Authorize Strictly on (iss, sub) — No Refresh Tokens',
+      id: 'ch7-beat-3',
+      title: 'Which identifier should authorize this agent?',
       explanation:
-        'The AS evaluates policy strictly on immutable (iss, sub)—never mutable display fields like nickname—and issues short-lived MCP Access Tokens with zero refresh tokens.',
-      architectNote:
-        'Switch "Principal Mode" below between Autonomous Agent (WAG) and Human-Delegated Agent (ID-JAG via Enterprise SSO & RFC 8693).',
+        'Grant claims: iss = widp.agentcloud.io · sub = agent/7f3d9as3 · nickname = "prod-admin"',
+      postRevealExplanation:
+        'Authorize strictly on immutable (iss, sub)—never on mutable display metadata like nickname.',
+      prediction: {
+        id: 'ch7-pred-iss-sub',
+        prompt: '',
+        options: [
+          {
+            id: 'iss-sub',
+            label: 'Use (iss, sub)',
+            isCorrect: true,
+            feedback:
+              '(iss, sub) uniquely and immutably identifies the agent. Nickname is display metadata and must never be trusted for authorization.',
+          },
+          {
+            id: 'nickname',
+            label: 'Use nickname ("prod-admin")',
+            isCorrect: false,
+            feedback:
+              'Nickname is a mutable label—authorizing on nickname lets any caller rename itself to impersonate a privileged agent.',
+          },
+        ],
+        skipLabel: 'Skip',
+      },
+      inspectButtonLabel: 'Inspect grant claims',
+      inspectDefaultTab: 'credential',
+      tryItButtonLabel: 'Compare WAG vs. ID-JAG',
+      tryItPrompt:
+        'Switch between an autonomous agent (WAG draft-02) and an agent acting for Alice (OAuth WG ID-JAG draft-06).',
+      deferTryItUntilReveal: true,
+      visibleControlIds: ['principalMode'],
+      audioSrc: '/audio/ch7-b3.mp3',
+      revealAudioSrc: '/audio/ch7-b3-reveal.mp3',
+      cues: [
+        {
+          id: 'ch7-b3-c1',
+          text: 'Look at the claims in this short-lived agent grant: an issuer URL, an immutable subject ID, and a display nickname set to prod-admin.',
+          highlightNodes: ['agent-0'],
+          highlightEdges: ['agent-to-as-0'],
+          durationMs: 7500,
+        },
+        {
+          id: 'ch7-b3-c2',
+          text: 'Which identifier should the Authorization Server use for access policy?',
+          highlightNodes: ['mcp-as'],
+          durationMs: 4000,
+        },
+      ],
+      revealCues: [
+        {
+          id: 'ch7-b3-r1',
+          text: 'Always authorize on the immutable issuer and subject pair—never on a mutable nickname.',
+          highlightNodes: ['mcp-as'],
+          durationMs: 5500,
+        },
+        {
+          id: 'ch7-b3-r2',
+          text: 'When an agent acts for a logged-in human instead of itself, ID-JAG draft 06 carries both the human subject and the agent actor claim.',
+          highlightNodes: ['workload-idp'],
+          durationMs: 7500,
+        },
+      ],
     },
     {
-      id: 'ch7-step-4',
-      title: '4. Surgical Single-Agent Revocation',
+      id: 'ch7-beat-4',
+      title: 'What happens when you revoke one misbehaving agent?',
       explanation:
-        'Click "Revoke 1 Misbehaving Agent". The AS blocks sub: agent/7f3d9as3 immediately while all other 999 ephemeral agents keep running with zero key rotation.',
-      architectNote:
-        'With a shared static key, revoking 1 rogue agent kills all 1,000 agents; with WAG, each sub has an independent cryptographic identity.',
+        'Revoking sub: agent/7f3d9as3 makes the Authorization Server refuse its next grant exchange (403) while the other 999 agents continue unaffected. Already-issued access tokens expire quickly because WAG forbids refresh tokens.',
+      teachingNote:
+        'Two revocation layers: (1) the Authorization Server immediately blocks the next grant exchange; (2) an MCP server only rejects an already-issued token immediately if it checks revocation state, otherwise short TTLs + no refresh tokens bound the remaining window.',
+      tryItPrompt:
+        'Scale ephemeral agents up to 1,000 and toggle revoking agent/7f3d9as3.',
+      inspectButtonLabel: 'Inspect revocation response',
+      visibleControlIds: ['revokeSingleAgent', 'agentCount', 'wagEnabled'],
+      audioSrc: '/audio/ch7-b4.mp3',
+      cues: [
+        {
+          id: 'ch7-b4-c1',
+          text: 'If one agent misbehaves, revoking its subject at the Authorization Server blocks its next grant exchange immediately while the other 999 agents continue unaffected.',
+          highlightNodes: ['agent-0', 'mcp-as'],
+          highlightEdges: ['agent-to-as-0'],
+          durationMs: 9000,
+        },
+        {
+          id: 'ch7-b4-c2',
+          text: 'Because WAG issues short-lived tokens with no refresh tokens, any already-issued token also expires quickly.',
+          highlightNodes: ['mcp-datadog'],
+          durationMs: 6500,
+        },
+      ],
     },
   ],
   controls: [
     {
+      id: 'principalMode',
+      type: 'segmented',
+      label: 'Agent principal model',
+      options: [
+        { value: 'wag', label: 'Autonomous (WAG-02)' },
+        { value: 'id-jag', label: 'For Alice (ID-JAG-06)' },
+      ],
+    },
+    {
+      id: 'revokeSingleAgent',
+      type: 'toggle',
+      label: 'Revoke agent/7f3d9as3',
+      activeLabel: 'agent/7f3d9as3 Revoked (Restore)',
+      variant: 'danger',
+    },
+    {
       id: 'agentCount',
       type: 'slider',
-      label: 'Spawn Ephemeral Agents (1 → 1,000)',
+      label: 'Ephemeral agents (1 → 1,000)',
       min: 1,
       max: 1000,
       step: 1,
@@ -93,80 +227,41 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
     {
       id: 'wagEnabled',
       type: 'toggle',
-      label: 'Enable WAG (draft-carleton-workload-authz-grant)',
-      activeLabel: 'WAG Federated Trust Active',
+      label: 'Federate via Workload IdP (WAG-02)',
+      activeLabel: 'WAG Federation Active (Compare Per-Agent Reg)',
       variant: 'accent',
-    },
-    {
-      id: 'principalMode',
-      type: 'segmented',
-      label: 'Agent Principal Mode (WAG vs. ID-JAG)',
-      options: [
-        { value: 'wag', label: 'Autonomous (WAG)' },
-        { value: 'id-jag', label: 'Human-Delegated (ID-JAG)' },
-      ],
-    },
-    {
-      id: 'revokeSingleAgent',
-      type: 'toggle',
-      label: 'Revoke 1 Misbehaving Agent (7f3d9as3)',
-      activeLabel: 'agent/7f3d9as3 Revoked (Click to Restore)',
-      variant: 'danger',
     },
   ],
   onStepEnter: (stepIndex, prev) => {
     if (stepIndex === 0) {
-      return {
-        ...prev,
-        agentCount: Math.max(prev.agentCount, 250),
-        wagEnabled: false,
-        revokeSingleAgent: false,
-      };
+      return { ...prev, agentCount: 250, wagEnabled: false, revokeSingleAgent: false };
     }
-    if (stepIndex === 1) {
-      return {
-        ...prev,
-        agentCount: Math.max(prev.agentCount, 500),
-        wagEnabled: true,
-        revokeSingleAgent: false,
-      };
+    if (stepIndex === 1 || stepIndex === 2) {
+      return { ...prev, agentCount: 500, wagEnabled: true, revokeSingleAgent: false };
     }
-    if (stepIndex === 2) {
-      return {
-        ...prev,
-        agentCount: Math.max(prev.agentCount, 500),
-        wagEnabled: true,
-        revokeSingleAgent: false,
-      };
-    }
-    return {
-      ...prev,
-      agentCount: 1000,
-      wagEnabled: true,
-      revokeSingleAgent: true,
-    };
+    return { ...prev, agentCount: 1000, wagEnabled: true, revokeSingleAgent: true };
   },
-  resolveScene: (state): ResolvedScene => {
-    const agentCount = Math.max(1, Math.min(1000, Number(state.agentCount) || 12));
-    const wagEnabled = Boolean(state.wagEnabled);
+  resolveScene: (state, stepIndex, meta): ResolvedScene => {
+    const agentCount = Math.max(1, Math.min(1000, Number(state.agentCount) || 250));
+    const wagEnabled = stepIndex === 0 ? false : Boolean(state.wagEnabled);
     const principalMode = state.principalMode === 'id-jag' ? 'id-jag' : 'wag';
-    const revokeSingle = Boolean(state.revokeSingleAgent);
+    const revokeSingle = stepIndex === 3 && Boolean(state.revokeSingleAgent);
+    const isStep3 = stepIndex === 2;
+    const step3Pending = isStep3 && !meta?.predictionResolved;
 
     const isOverflow = !wagEnabled && agentCount > 25;
 
-    // Render up to 10 representative visual agent pills so canvas stays crisp at N=1000
     const visibleAgents = Math.min(agentCount, 10);
     const hiddenAgents = Math.max(0, agentCount - visibleAgents);
     const totalLeftRows = visibleAgents + (hiddenAgents > 0 ? 1 : 0);
     const agentLayout = getVerticalColumnLayout(Math.max(2, totalLeftRows));
 
-    const wagHeader = {
+    const grantHeader = {
       alg: 'ES256',
       typ: principalMode === 'id-jag' ? 'oauth-id-jag+jwt' : 'oauth-wag+jwt',
       kid: 'widp-es256-2026',
     };
-
-    const wagPayload: Record<string, unknown> =
+    const grantPayload: Record<string, unknown> =
       principalMode === 'id-jag'
         ? {
             iss: 'https://sso.acme.enterprise',
@@ -174,7 +269,6 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
             act: { sub: 'agent/7f3d9as3' },
             aud: 'https://auth.mcp-gateway.io/oauth/token',
             resource: 'https://datadog.mcp.internal',
-            client_id: 'agent-platform-prod',
             jti: 'jag_991f02b4e8',
             iat: 1775600000,
             exp: 1775600045,
@@ -184,39 +278,83 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
             sub: 'agent/7f3d9as3',
             aud: 'https://auth.mcp-gateway.io/oauth/token',
             tenant: 'org_acme_prod',
-            nickname: 'pr-triage-helper (UNTRUSTED DISPLAY ONLY)',
+            nickname: 'prod-admin',
             jti: 'wag_51c8a93f10',
             iat: 1775600000,
             exp: 1775600045,
           };
 
-    const rawGrantJwt = buildSimulatedJwt(wagHeader, wagPayload, principalMode);
+    const rawGrant = buildSimulatedJwt(grantHeader, grantPayload, principalMode);
+    const maskedGrant = `${rawGrant.slice(0, 18)}••••${rawGrant.slice(-10)}`;
+
+    const checks: VerificationCheckItem[] = [
+      {
+        id: 'c7-typ',
+        label: '1. Verify typ header & registered issuer JWKS',
+        detail: `Confirmed ${grantHeader.typ} signed by registered issuer.`,
+        status: 'pass',
+      },
+      {
+        id: 'c7-sub',
+        label: '2. Evaluate policy strictly on immutable (iss, sub)',
+        detail: revokeSingle
+          ? 'BLOCKED: (https://widp.agentcloud.io, agent/7f3d9as3) is on the revocation list.'
+          : 'Matched immutable (iss, sub); ignored mutable nickname field.',
+        status: revokeSingle ? 'fail' : 'pass',
+      },
+      {
+        id: 'c7-refresh',
+        label: '3. Issue short-lived token with NO refresh token',
+        detail: revokeSingle
+          ? 'Refused next grant exchange (403); existing short-lived tokens expire without renewal.'
+          : 'Issued 15m MCP token (refresh_token omitted).',
+        status: revokeSingle ? 'fail' : 'pass',
+      },
+    ];
 
     const wagInspector: InspectorTargetData = {
-      id: `ch7-grant-${principalMode}-${wagEnabled}-${revokeSingle}`,
+      id: `ch7-${principalMode}-${wagEnabled}-${revokeSingle}-${step3Pending}`,
       kind: 'packet',
       rfc:
         principalMode === 'id-jag'
-          ? 'ID-JAG + RFC 8693'
-          : 'draft-carleton-workload-authz-grant',
-      title:
-        !wagEnabled && isOverflow
-          ? 'Classic Registration Overflow → Shared God-Key Anti-Pattern'
+          ? 'ID-JAG draft-06 (OAuth WG)'
+          : 'WAG draft-02 (Individual Draft)',
+      title: isOverflow
+        ? 'Per-agent static registration overflow'
+        : revokeSingle
+          ? '403 · Next grant refused for agent/7f3d9as3'
+          : principalMode === 'id-jag'
+            ? 'Human-delegated ID-JAG grant (oauth-id-jag+jwt)'
+            : '45-second WAG grant (oauth-wag+jwt)',
+      subtitle:
+        'Exchanged via RFC 7523 §2.1 jwt-bearer + RFC 8707 resource · No refresh token',
+      senderLabel: 'agent/7f3d9as3',
+      receiverLabel: 'MCP Auth Server',
+      verdictLabel: isOverflow
+        ? 'Registry overflow'
+        : step3Pending
+          ? 'Awaiting decision'
           : revokeSingle
-            ? 'Surgical Revocation: sub "agent/7f3d9as3" Blocked (403)'
-            : principalMode === 'id-jag'
-              ? 'Human-Delegated ID-JAG Grant (oauth-id-jag+jwt)'
-              : '45-Second Workload Authorization Grant (oauth-wag+jwt)',
-      subtitle: !wagEnabled
-        ? `${agentCount} per-agent client_id registrations required at AS`
-        : 'Exchanged via RFC 7523 jwt-bearer + RFC 8707 resource • No Refresh Token',
-      summary: !wagEnabled
-        ? `Without WAG federation, spinning up ${agentCount} ephemeral agents requires ${agentCount} static client registrations in the AS—forcing teams to share one static key across every container.`
-        : principalMode === 'id-jag'
-          ? 'Enterprise SSO mints an ID-JAG via RFC 8693 Token Exchange proving agent/7f3d9as3 is acting on behalf of logged-in human user:alice@acme.io.'
-          : 'Workload IdP signs a 45s oauth-wag+jwt assertion. The AS authorizes strictly on immutable (iss, sub) and issues a scoped MCP token with no refresh_token.',
+            ? '403 · Revoked sub'
+            : '200 · Scoped MCP token',
+      verdictTone: isOverflow
+        ? 'compromised'
+        : step3Pending
+          ? 'pending'
+          : revokeSingle
+            ? 'refused'
+            : 'allowed',
+      verdictSentence: isOverflow
+        ? `Under a per-agent registration model, ${agentCount} ephemeral agents overflow the AS registration table.`
+        : revokeSingle
+          ? `403 · MCP Auth Server refused agent/7f3d9as3’s next grant exchange while ${(agentCount - 1).toLocaleString()} other agents keep running.`
+          : principalMode === 'id-jag'
+            ? 'ID-JAG draft-06 proves agent/7f3d9as3 is acting on behalf of logged-in human user:alice@acme.io.'
+            : 'WAG draft-02 authenticates agent/7f3d9as3 via 1 registered Workload IdP, authorizing strictly on immutable (iss, sub).',
+      summary:
+        'WAG draft-02 is an individual IETF draft (not yet a finalized RFC); ID-JAG is OAuth working-group draft-06.',
       whyItMatters:
-        'Registers the Workload IdP once (1 JWKS trust link) while preserving unique per-agent cryptographic identity and instant single-agent revocation.',
+        'Registering the Workload IdP once preserves per-agent identity and surgical revocation at 1,000-agent scale.',
       http: {
         method: 'POST',
         url: 'https://auth.mcp-gateway.io/oauth/token',
@@ -224,129 +362,82 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
           Host: 'auth.mcp-gateway.io',
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${rawGrantJwt.slice(0, 38)}...&resource=https://datadog.mcp.internal`,
-        responseStatus:
-          !wagEnabled && isOverflow
-            ? '429 Client Registry Limit Exceeded'
-            : revokeSingle
-              ? '403 Forbidden (Principal sub Revoked)'
-              : '200 OK (No Refresh Token Issued)',
-        responseBody: revokeSingle
-          ? {
-              error: 'access_denied',
-              revoked_principal: '(https://widp.agentcloud.io, agent/7f3d9as3)',
-              other_active_agents_impacted: 0,
-            }
-          : {
-              access_token: 'eyJhbGciOiJSUzI1NiIsInR5cCI6ImF0K2p3dCJ9...',
-              token_type: 'Bearer',
-              expires_in: 900,
-              refresh_token: undefined,
-              policy_key: '(iss, sub)',
-            },
+        body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${maskedGrant}&resource=https://datadog.mcp.internal`,
+        responseStatus: isOverflow
+          ? '429 Registration Limit Exceeded'
+          : revokeSingle
+            ? '403 Forbidden (principal_revoked)'
+            : '200 OK (no refresh_token)',
+        transportNote: 'Simulated application-layer HTTP over TLS (example data).',
       },
       token: {
-        rawToken: rawGrantJwt,
+        rawToken: rawGrant,
+        maskedToken: maskedGrant,
+        isExampleData: true,
         tokenTypeLabel:
           principalMode === 'id-jag'
-            ? 'Identity Assertion JWT Authorization Grant (oauth-id-jag+jwt)'
-            : 'Workload Authorization Grant (typ: oauth-wag+jwt)',
-        header: wagHeader,
-        payload: wagPayload,
+            ? 'ID-JAG draft-06 Grant (oauth-id-jag+jwt · Example Data)'
+            : 'WAG draft-02 Grant (oauth-wag+jwt · Example Data)',
+        header: grantHeader,
+        payload: grantPayload,
+        verificationChecks: !isOverflow && !step3Pending ? checks : undefined,
         claimAnnotations: [
           {
-            claim: 'typ',
-            label:
-              principalMode === 'id-jag'
-                ? 'Explicit oauth-id-jag+jwt Type'
-                : 'Explicit oauth-wag+jwt Type',
-            whyItMatters:
-              'Prevents cross-JWT confusion by explicitly typing the header as a Workload Authorization Grant.',
-            highlight: 'good',
-          },
-          {
             claim: 'sub',
-            label: 'Immutable Principal Identifier',
+            label: 'Immutable Principal ID',
             whyItMatters:
-              'Authorization policy MUST bind strictly to (iss, sub)—enabling surgical revocation of 1 agent out of 1,000.',
+              'Bind policy strictly to (iss, sub)—enabling single-agent revocation out of 1,000 agents.',
             highlight: 'good',
           },
           ...(principalMode === 'wag'
             ? [
                 {
                   claim: 'nickname',
-                  label: 'NEVER Authorize on nickname!',
+                  label: 'Mutable Display Label (UNTRUSTED)',
                   whyItMatters:
-                    'Display names/nicknames are mutable metadata; authorizing on nickname allows agent impersonation.',
+                    'Never use nickname for authorization decisions.',
                   highlight: 'danger' as const,
                 },
               ]
             : [
                 {
                   claim: 'act',
-                  label: 'RFC 8693 Actor Claim (Delegated Agent)',
+                  label: 'Delegated Agent Actor Claim',
                   whyItMatters:
-                    'Records both the human authority (sub: alice) and the autonomous agent executing the call (act.sub).',
+                    'Identifies the agent acting for human sub: user:alice@acme.io.',
                   highlight: 'good' as const,
                 },
               ]),
-          {
-            claim: 'exp',
-            label: '45-Second Ultra-Short Grant TTL',
-            whyItMatters:
-              'WAG forbids refresh tokens; living agents simply request a fresh 45s WAG from their Workload IdP.',
-            highlight: 'good',
-          },
         ],
       },
     };
 
     const comparison = {
-      title: 'Classic RFC 7523 vs. Autonomous WAG vs. Human-Delegated ID-JAG',
+      title: 'Per-Agent RFC 7523 vs. WAG draft-02 vs. ID-JAG draft-06',
       columns: [
-        {
-          key: 'classic',
-          label: 'Classic RFC 7523',
-          highlight: !wagEnabled,
-        },
-        {
-          key: 'wag',
-          label: 'WAG (Autonomous)',
-          highlight: wagEnabled && principalMode === 'wag',
-        },
-        {
-          key: 'id-jag',
-          label: 'ID-JAG (Human)',
-          highlight: wagEnabled && principalMode === 'id-jag',
-        },
+        { key: 'classic', label: 'Per-Agent Reg', highlight: !wagEnabled },
+        { key: 'wag', label: 'WAG draft-02', highlight: wagEnabled && principalMode === 'wag' },
+        { key: 'id-jag', label: 'ID-JAG draft-06', highlight: wagEnabled && principalMode === 'id-jag' },
       ],
       rows: [
         {
           dimension: 'AS Registrations',
           values: {
-            classic: `${agentCount} per-agent keys`,
-            wag: '1 Workload IdP JWKS',
-            'id-jag': '1 Enterprise SSO IdP',
+            classic: `${agentCount} agent keys`,
+            wag: '1 Workload IdP',
+            'id-jag': '1 Enterprise SSO',
           },
         },
         {
-          dimension: 'JWT typ Header',
-          values: {
-            classic: 'JWT',
-            wag: 'oauth-wag+jwt',
-            'id-jag': 'oauth-id-jag+jwt',
-          },
-        },
-        {
-          dimension: 'Policy Key',
+          dimension: 'Acting principal',
           values: {
             classic: 'Static client_id',
-            wag: '(iss, sub) — never nickname',
-            'id-jag': 'Human sub + act.sub',
+            wag: 'Autonomous agent (sub)',
+            'id-jag': 'Human sub + agent act',
           },
         },
         {
-          dimension: 'Refresh Tokens',
+          dimension: 'Refresh tokens',
           values: {
             classic: 'Optional',
             wag: 'Forbidden (re-mint 45s)',
@@ -359,51 +450,43 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
     const nodes: ActorNodeSpec[] = [];
     const edges: EdgeSpec[] = [];
 
-    // Workload IdP / Enterprise SSO IdP (top-center-left)
     if (wagEnabled) {
       nodes.push({
         id: 'workload-idp',
         role: principalMode === 'id-jag' ? 'human' : 'authority',
         label:
-          principalMode === 'id-jag'
-            ? 'Enterprise SSO IdP'
-            : 'Workload IdP Platform',
+          principalMode === 'id-jag' ? 'Enterprise SSO IdP' : 'Workload IdP',
         subtitle:
           principalMode === 'id-jag'
-            ? 'Mints oauth-id-jag+jwt'
-            : 'widp.agentcloud.io',
-        x: 475,
-        y: 130,
-        badge: '1 FEDERATED JWKS',
+            ? 'ID-JAG draft-06 issuer'
+            : 'WAG draft-02 issuer',
+        x: 495,
+        y: 230,
+        badge: '1 REGISTERED JWKS',
         status: 'active',
-        vault: {
-          label: 'IdP ES256 Key',
-          locked: true,
-          signingActive: true,
-        },
+        vault: { label: 'IdP ES256 Key', locked: true, signingActive: true },
         inspector: wagInspector,
       });
     }
 
-    // Left column: Ephemeral AI Agents
     for (let i = 0; i < visibleAgents; i++) {
       const aId = AGENT_IDS[i] ?? `agent/ephem-${i}`;
-      const isRevokedTarget = revokeSingle && i === 0;
+      const isRevoked = revokeSingle && i === 0;
       nodes.push({
         id: `agent-${i}`,
-        role: isRevokedTarget ? 'attacker' : 'agent',
+        role: isRevoked ? 'attacker' : 'agent',
         label: aId,
         x: 155,
         y: agentLayout.ys[i],
         density: totalLeftRows > 5 ? 'micro' : 'compact',
-        badge: isRevokedTarget
+        badge: isRevoked
           ? 'REVOKED'
           : isOverflow
             ? 'GOD-KEY!'
             : wagEnabled
-              ? '45s WAG'
+              ? '45s'
               : 'STATIC',
-        status: isRevokedTarget || isOverflow ? 'compromised' : 'active',
+        status: isRevoked || isOverflow ? 'compromised' : 'active',
         inspector: wagInspector,
       });
     }
@@ -412,52 +495,48 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
       nodes.push({
         id: 'agent-overflow-pill',
         role: 'agent',
-        label: `+${hiddenAgents} ephemeral`,
+        label: `+${hiddenAgents} agents`,
         x: 155,
         y: agentLayout.ys[visibleAgents],
         density: 'micro',
         badge: wagEnabled ? '0 REG' : 'OVERFLOW',
         status: isOverflow ? 'compromised' : 'verified',
-        inspector: wagInspector,
       });
     }
 
-    // Center: Authorization Server
     nodes.push({
       id: 'mcp-as',
       role: 'authority',
       label: 'MCP Auth Server',
       subtitle: wagEnabled
         ? 'Policy on (iss, sub)'
-        : `${agentCount} static client rows!`,
-      x: 505,
-      y: wagEnabled ? 355 : 325,
+        : `${agentCount} static rows!`,
+      x: 495,
+      y: wagEnabled ? 445 : 340,
       badge: isOverflow
-        ? 'TABLE OVERFLOW!'
-        : wagEnabled
-          ? 'NO REFRESH TOK'
-          : `${agentCount} ROWS`,
+        ? 'TABLE OVERFLOW'
+        : step3Pending
+          ? 'AWAITING DECISION'
+          : 'NO REFRESH TOK',
       status: isOverflow ? 'compromised' : 'active',
       inspector: wagInspector,
     });
 
-    // Right column: MCP Resource Servers
     const mcpServers = [
-      { id: 'mcp-datadog', label: 'Datadog MCP', y: 185 },
+      { id: 'mcp-datadog', label: 'Datadog MCP', y: 170 },
       { id: 'mcp-posthog', label: 'PostHog MCP', y: 345 },
-      { id: 'mcp-db', label: 'Internal DB MCP', y: 505 },
+      { id: 'mcp-db', label: 'Internal DB MCP', y: 515 },
     ];
     for (const mcp of mcpServers) {
       nodes.push({
         id: mcp.id,
         role: 'resource',
         label: mcp.label,
-        subtitle: 'RFC 8707 resource target',
+        subtitle: 'Trusts AS public JWKS',
         x: 840,
         y: mcp.y,
-        badge: isOverflow ? 'SHARED KEY RISK' : 'SCOPED MCP',
+        badge: isOverflow ? 'SHARED KEY RISK' : 'DIRECT MCP',
         status: isOverflow ? 'compromised' : 'verified',
-        inspector: wagInspector,
       });
     }
 
@@ -468,8 +547,7 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
         to: 'mcp-as',
         dashed: true,
         status: 'verified',
-        label: '1 Registered Issuer JWKS',
-        inspector: wagInspector,
+        label: '1 Trusted Issuer JWKS',
       });
     }
 
@@ -483,119 +561,209 @@ export const ch7WagAgenticScale: ChapterDefinition<Ch7State> = {
           ? 'blocked'
           : isOverflow
             ? 'compromised'
-            : i <= 1
+            : i === 0
               ? 'active'
               : 'mesh-bg',
         label:
           i === 0 && revokeSingle
-            ? '403 Blocked sub!'
+            ? '403 · Next grant refused'
             : i === 0 && wagEnabled
-              ? 'jwt-bearer (45s)'
+              ? '1. 45s WAG'
               : undefined,
         inspector: wagInspector,
       });
     }
 
+    // Dashed JWKS verification trust lines only — Auth Server is NOT in the data path!
     for (const mcp of mcpServers) {
       edges.push({
-        id: `as-to-${mcp.id}`,
+        id: `as-jwks-${mcp.id}`,
         from: 'mcp-as',
         to: mcp.id,
+        dashed: true,
+        status: isOverflow ? 'compromised' : 'mesh-bg',
+        label: mcp.id === 'mcp-posthog' && wagEnabled ? 'AS JWKS trust' : undefined,
+      });
+    }
+
+    // Direct data-plane call: Agent -> Datadog MCP (bypasses Auth Server!)
+    const healthyDataAgentIdx = revokeSingle && visibleAgents > 1 ? 1 : 0;
+    const healthyDataAgentId = AGENT_IDS[healthyDataAgentIdx] ?? 'agent/4c81e0b2';
+    const dataCallInspector: InspectorTargetData = {
+      id: `ch7-direct-mcp-${healthyDataAgentIdx}-${wagEnabled}`,
+      kind: 'packet',
+      rfc: 'RFC 8707 + RFC 9068',
+      title: `Direct MCP tool call (${healthyDataAgentId} → Datadog MCP)`,
+      subtitle: 'Auth Server is NOT in the data path — agent calls MCP directly',
+      senderLabel: healthyDataAgentId,
+      receiverLabel: 'Datadog MCP',
+      verdictLabel: '200 · Allowed',
+      verdictTone: 'allowed',
+      verdictSentence: `200 · Datadog MCP verified the short-lived MCP Access Token using MCP Auth Server’s public JWKS and ran the tool call directly for ${healthyDataAgentId}.`,
+      summary:
+        'After exchanging its 45s WAG at MCP Auth Server and receiving the 15-minute MCP Access Token back, the agent connects directly to Datadog MCP.',
+      whyItMatters:
+        'Keeping the Authorization Server out of the data plane prevents bottlenecks while preserving per-agent aud/sub verification at every MCP server.',
+      http: {
+        method: 'POST',
+        url: 'https://datadog.mcp.internal/mcp/tools/query_metrics',
+        headers: {
+          Host: 'datadog.mcp.internal',
+          Authorization: 'Bearer eyJhbGciOiJSUzI1NiIs••••mcp_at',
+        },
+        responseStatus: '200 OK',
+        responseBody: {
+          verified_sub: healthyDataAgentId,
+          verified_resource: 'https://datadog.mcp.internal',
+          routed_through_auth_server: false,
+        },
+        transportNote: 'Simulated direct Agent → MCP HTTP call over TLS (example data).',
+      },
+      token: {
+        isExampleData: true,
+        tokenTypeLabel: '15-Minute MCP Access Token (Issued by MCP Auth Server)',
+        opaquePreview: {
+          iss: 'https://auth.mcp-gateway.io',
+          sub: healthyDataAgentId,
+          aud: 'https://datadog.mcp.internal',
+          expires_in: '900s (15m, no refresh token)',
+        },
+        receiverRecordsLabel: 'Stored by Datadog MCP (No Agent Registry)',
+        receiverRecords: {
+          trusted_issuer: 'https://auth.mcp-gateway.io',
+          jwks_uri: 'https://auth.mcp-gateway.io/.well-known/jwks.json',
+          expected_audience: 'https://datadog.mcp.internal',
+        },
+      },
+    };
+
+    if (stepIndex > 0) {
+      edges.push({
+        id: 'agent-direct-mcp',
+        from: `agent-${healthyDataAgentIdx}`,
+        to: 'mcp-datadog',
+        curveOffset: -72,
         status: isOverflow ? 'compromised' : 'verified',
-        inspector: wagInspector,
+        label: '2. Direct MCP call (15m Bearer)',
+        inspector: dataCallInspector,
       });
     }
 
     const packets: PacketSpec[] = [];
-    if (revokeSingle) {
-      packets.push({
-        id: 'pkt-wag-revoked',
-        edgeId: 'agent-to-as-0',
-        kind: 'jwt_assertion',
-        label: 'Revoked sub',
-        ttlLabel: '403',
-        status: 'blocked',
-        inspector: wagInspector,
-      });
-      if (visibleAgents > 1) {
+    if (stepIndex > 0) {
+      if (revokeSingle) {
         packets.push({
-          id: 'pkt-wag-healthy',
-          edgeId: 'agent-to-as-1',
+          id: 'pkt-wag-revoked',
+          edgeId: 'agent-to-as-0',
           kind: 'jwt_assertion',
-          label: principalMode === 'id-jag' ? 'ID-JAG' : 'WAG JWT',
+          label: '403 Revoked',
+          status: 'blocked',
+          inspector: wagInspector,
+        });
+      } else {
+        packets.push({
+          id: `pkt-wag-0-${principalMode}`,
+          edgeId: 'agent-to-as-0',
+          kind: 'jwt_assertion',
+          label: principalMode === 'id-jag' ? 'ID-JAG' : 'WAG Grant',
           ttlLabel: '45s',
           status: 'verified',
-          delay: 0.35,
           inspector: wagInspector,
         });
       }
-    } else {
       packets.push({
-        id: 'pkt-wag-0',
-        edgeId: 'agent-to-as-0',
-        kind: isOverflow ? 'static_key' : 'jwt_assertion',
-        label: isOverflow
-          ? 'Shared God-Key'
-          : principalMode === 'id-jag'
-            ? 'ID-JAG'
-            : 'WAG JWT',
-        ttlLabel: isOverflow ? '∞' : '45s',
-        ttlProgress: 0.65,
+        id: `pkt-mcp-direct-${healthyDataAgentIdx}`,
+        edgeId: 'agent-direct-mcp',
+        kind: 'bearer_token',
+        label: 'MCP Token',
+        ttlLabel: '15m',
         status: isOverflow ? 'compromised' : 'verified',
-        inspector: wagInspector,
+        delay: 0.45,
+        inspector: dataCallInspector,
       });
     }
 
-    packets.push({
-      id: 'pkt-mcp-token',
-      edgeId: 'as-to-mcp-datadog',
-      kind: 'bearer_token',
-      label: 'MCP Token',
-      ttlLabel: '15m',
-      status: isOverflow ? 'compromised' : 'verified',
-      delay: 0.45,
-      inspector: wagInspector,
-    });
+    const exchanges: StationaryExchangeRow[] = [
+      {
+        id: `ex-ch7-${principalMode}-${revokeSingle}`,
+        edgeId: 'agent-to-as-0',
+        sender: 'agent/7f3d9as3',
+        receiver: 'MCP Auth Server',
+        operation:
+          principalMode === 'id-jag'
+            ? '1. Exchange ID-JAG → MCP token'
+            : '1. Exchange 45s WAG → MCP token',
+        verdictLabel: isOverflow
+          ? 'Table overflow'
+          : step3Pending
+            ? 'Awaiting decision'
+            : revokeSingle
+              ? '403 · Next grant refused'
+              : '200 · Token returned',
+        verdictTone: isOverflow
+          ? 'compromised'
+          : step3Pending
+            ? 'pending'
+            : revokeSingle
+              ? 'refused'
+              : 'allowed',
+        inspector: wagInspector,
+      },
+      ...(stepIndex > 0
+        ? [
+            {
+              id: `ex-ch7-direct-${healthyDataAgentIdx}`,
+              edgeId: 'agent-direct-mcp',
+              sender: healthyDataAgentId,
+              receiver: 'Datadog MCP',
+              operation: '2. Direct MCP call (15m Bearer)',
+              verdictLabel: '200 · Direct',
+              verdictTone: 'allowed' as const,
+              inspector: dataCallInspector,
+            },
+          ]
+        : []),
+    ];
 
     return {
       nodes,
       edges,
       packets,
-      comparison,
+      exchanges,
+      comparison: stepIndex >= 2 ? comparison : undefined,
+      tryItOutcome:
+        stepIndex === 3
+          ? revokeSingle
+            ? `1 sub revoked at AS (next grant 403); ${(agentCount - 1).toLocaleString()} other agents continue uninterrupted without rotating keys.`
+            : `${agentCount.toLocaleString()} ephemeral agents active via ${wagEnabled ? '1 registered Workload IdP' : `${agentCount} static client rows`}.`
+          : undefined,
       metrics: [
+        { label: 'Agents', value: agentCount.toLocaleString(), tone: 'accent' },
         {
-          label: 'Ephemeral Agents',
-          value: agentCount.toLocaleString(),
-          tone: 'accent',
+          label: 'AS Registrations',
+          value: wagEnabled ? '1 Workload IdP' : agentCount.toLocaleString(),
+          tone: wagEnabled ? 'good' : 'danger',
         },
         {
-          label: 'AS Registrations Needed',
-          value: wagEnabled ? '1 (Workload IdP)' : agentCount.toLocaleString(),
-          tone: wagEnabled ? 'good' : isOverflow ? 'danger' : 'warn',
-        },
-        {
-          label: 'Active Healthy Agents',
+          label: 'Healthy Agents',
           value: revokeSingle
             ? `${(agentCount - 1).toLocaleString()} / ${agentCount.toLocaleString()}`
             : agentCount.toLocaleString(),
           tone: 'good',
         },
       ],
-      canvasBanner: isOverflow
-        ? {
-            text: `CLASSIC REGISTRY OVERFLOW (${agentCount} AGENTS) — ENABLE WAG TO FEDERATE`,
-            tone: 'danger',
-          }
-        : revokeSingle
-          ? {
-              text: `SURGICAL REVOCATION: 1 SUB BLOCKED • ${(agentCount - 1).toLocaleString()} AGENTS UNINTERRUPTED`,
-              tone: 'good',
-            }
-          : {
-              text: `WAG ACTIVE: ${agentCount.toLocaleString()} AGENTS AUTHENTICATED VIA 1 WORKLOAD IDP`,
-              tone: 'good',
-            },
-      defaultInspector: wagInspector,
+      focusedMiniScene: {
+        title: isStep3 ? 'Policy identifier check' : 'Federated agent identity',
+        actors: [
+          { label: 'agent/7f3d9as3', role: 'agent', badge: '45s grant' },
+          { label: 'MCP Auth', role: 'authority', badge: wagEnabled ? '1 JWKS' : 'Overflow' },
+        ],
+        arrowLabel:
+          principalMode === 'id-jag' ? 'ID-JAG draft-06' : 'WAG draft-02',
+        verdictLabel: revokeSingle ? '403 · Revoked' : wagEnabled ? '1 IdP' : 'Overflow',
+        verdictTone: revokeSingle ? 'refused' : wagEnabled ? 'allowed' : 'compromised',
+      },
+      defaultInspector: exchanges[0].inspector,
     };
   },
 };
