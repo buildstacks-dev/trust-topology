@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+:root {
+  --bg-app: #f8fafc;
+  --bg-canvas: #f1f5f9;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-hover: #eef2f6;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --grid-dot: rgba(100, 116, 139, 0.22);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --node-surface: #ffffff;
+  --node-surface-elevated: #f8fafc;
+  --edge-idle: rgba(100, 116, 139, 0.34);
+  --edge-mesh: rgba(100, 116, 139, 0.24);
+
+  /* Semantic Actor Roles */
+  --role-human: #2563eb;
+  --role-human-tint: rgba(37, 99, 235, 0.1);
+  --role-client: #0891b2;
+  --role-client-tint: rgba(8, 145, 178, 0.1);
+  --role-agent: #0d9488;
+  --role-agent-tint: rgba(13, 148, 136, 0.1);
+  --role-authority: #d97706;
+  --role-authority-tint: rgba(217, 119, 6, 0.12);
+  --role-resource: #059669;
+  --role-resource-tint: rgba(5, 150, 105, 0.11);
+  --role-broker: #7c3aed;
+  --role-broker-tint: rgba(124, 58, 237, 0.11);
+  --role-attacker: #e11d48;
+  --role-attacker-tint: rgba(225, 29, 72, 0.12);
+}
+
+.dark {
+  --bg-app: #090d16;
+  --bg-canvas: #0c1220;
+  --bg-panel: #101726;
+  --bg-elevated: #162033;
+  --bg-hover: #1d2940;
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+  --grid-dot: rgba(148, 163, 184, 0.15);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --node-surface: #121a2b;
+  --node-surface-elevated: #182338;
+  --edge-idle: rgba(148, 163, 184, 0.3);
+  --edge-mesh: rgba(148, 163, 184, 0.2);
+
+  /* Semantic Actor Roles (Dark Slate High-Contrast) */
+  --role-human: #60a5fa;
+  --role-human-tint: rgba(96, 165, 250, 0.13);
+  --role-client: #22d3ee;
+  --role-client-tint: rgba(34, 211, 238, 0.12);
+  --role-agent: #2dd4bf;
+  --role-agent-tint: rgba(45, 212, 191, 0.12);
+  --role-authority: #f59e0b;
+  --role-authority-tint: rgba(245, 158, 11, 0.14);
+  --role-resource: #10b981;
+  --role-resource-tint: rgba(16, 185, 129, 0.13);
+  --role-broker: #a78bfa;
+  --role-broker-tint: rgba(167, 139, 250, 0.14);
+  --role-attacker: #fb7185;
+  --role-attacker-tint: rgba(244, 63, 94, 0.15);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for inspector panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+/* Clean range slider styling */
+input[type='range'] {
+  accent-color: #22d3ee;
+}
