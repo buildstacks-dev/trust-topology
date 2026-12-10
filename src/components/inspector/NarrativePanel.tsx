@@ -446,7 +446,7 @@ export const NarrativePanel: React.FC<NarrativePanelProps> = ({
           )}
 
           {/* Concise Teaching Distinction (only on beats where it directly resolves confusion) */}
-          {currentStep.teachingNote && (!prediction || predictionResolved) && (
+          {(currentStep.teachingNote || currentStep.quickCheck) && (!prediction || predictionResolved) && (
             <div className="rounded-xl border border-cyan-500/28 bg-cyan-500/7 p-3 text-xs leading-relaxed text-[var(--text-secondary)]">
               {currentStep.teachingNote}
 

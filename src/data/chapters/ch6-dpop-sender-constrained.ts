@@ -72,7 +72,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       explanation:
         'payments-cli generates an ephemeral ES256 key pair and signs a per-request DPoP proof. The Authorization Server stamps that public key’s thumbprint (cnf.jkt) into the Access Token it issues.',
       teachingNote:
-        'Notice two distinct signers: the Authorization Server signs the Access Token (with cnf.jkt); payments-cli signs a fresh DPoP Proof JWT for every HTTP request (htm, htu, ath). Inspect each separately in the Active Exchanges index.',
+        'Notice two distinct signers: the Authorization Server signs the Access Token (with cnf.jkt); payments-cli signs a fresh DPoP Proof JWT for every HTTP request (htm, htu, ath). DPoP also works with opaque tokens. A token-endpoint proof establishes the key before issuance, so it has no access-token hash.',
       inspectButtonLabel: 'Inspect access token',
       visibleControlIds: [],
       audioSrc: '/audio/ch6-b2.mp3',
@@ -154,14 +154,14 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       revealCues: [
         {
           id: 'ch6-b3-r1',
-          text: '401 Unauthorized. Payments API checks that the DPoP proof’s public key matches the token’s cnf.jkt binding and signs this exact HTTP method, URL, and token hash.',
+          text: 'Payments refuses the request. The token says a matching proof is required, and this caller supplied none. There is no proof signature to verify.',
           highlightNodes: ['dpop-resource'],
           highlightEdges: ['dpop-replay-call'],
           durationMs: 9500,
         },
         {
           id: 'ch6-b3-r2',
-          text: 'Without the CLI’s non-exportable private key, the stolen token is useless.',
+          text: 'A copy of the token alone cannot authorize this payout.',
           highlightNodes: ['dpop-client'],
           durationMs: 5000,
         },
@@ -257,6 +257,9 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       sub: 'svc_payments_cli',
       aud: 'https://payments-api.internal',
       scope: 'payouts:execute',
+      client_id: 'svc_payments_cli',
+      iat: 1775600000,
+      jti: 'payments-access-01',
       exp: 1775603600,
       ...(dpopEnabled ? { cnf: { jkt } } : {}),
     };
@@ -279,7 +282,8 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       htm: 'POST',
       htu: 'https://payments-api.internal/v1/payouts',
       iat: 1775600125,
-      ath: 'fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo',
+      // SHA-256 of the serialized bound token above. The fixture test checks the exact bytes.
+      ath: 'kcWpCG6zYOErv0QFQiYZ5fCfvk5GhiZ_GpdYSrYEjrk',
     };
     const rawProof = buildSimulatedJwt(proofHeader, proofPayload, 'cli-es256');
     const maskedProof = `${rawProof.slice(0, 18)}••••${rawProof.slice(-10)}`;
@@ -296,7 +300,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         ? 'Stamps cnf.jkt binding to payments-cli’s ES256 public key'
         : 'Unbound bearer token — no cnf.jkt key confirmation',
       senderLabel: 'Authorization Server',
-      receiverLabel: 'Payments API (via CLI)',
+      receiverLabel: 'payments-cli',
       verdictLabel: dpopEnabled ? 'Key-bound (cnf.jkt)' : 'Unbound bearer',
       verdictTone: dpopEnabled ? 'allowed' : 'pending',
       verdictSentence: dpopEnabled
@@ -350,7 +354,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       summary:
         'The DPoP proof proves live possession of the private key corresponding to cnf.jkt AND binds this exact POST /v1/payouts request.',
       whyItMatters:
-        'Even if a single DPoP proof is logged, htm, htu, ath, and iat/jti prevent replaying it to another endpoint or token.',
+        'This resource proof covers method, URI without query or fragment, and the access-token hash. It leaves the payout body unsigned. Freshness and replay checks limit reuse.',
       token: {
         rawToken: rawProof,
         maskedToken: maskedProof,
@@ -393,9 +397,9 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       },
       {
         id: 'dpop-c2',
-        label: '2. Verify DPoP Proof ES256 signature & jwk',
+        label: '2. Require a proof, then verify its ES256 signature',
         detail: isBlockedByDpop
-          ? 'FAILED: attacker lacks payments-cli’s ES256 private key.'
+          ? 'FAILED: no DPoP header was presented.'
           : 'Valid ES256 proof signed by caller.',
         status: isBlockedByDpop ? 'fail' : 'pass',
       },
@@ -403,17 +407,17 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         id: 'dpop-c3',
         label: '3. Match proof JWK thumbprint == token cnf.jkt',
         detail: isBlockedByDpop
-          ? 'FAILED: attacker key thumbprint does not match cnf.jkt (0ZcOCORZ…).'
+          ? 'Skipped. No proof key was presented.'
           : 'Public key thumbprint matches cnf.jkt stamped by Authorization Server.',
-        status: isBlockedByDpop ? 'fail' : 'pass',
+        status: isBlockedByDpop ? 'neutral' : 'pass',
       },
       {
         id: 'dpop-c4',
         label: '4. Verify request details (htm, htu, ath, iat)',
         detail: isBlockedByDpop
-          ? 'Rejected — proof binding failed.'
+          ? 'Skipped. No proof was presented.'
           : 'Matches POST, /v1/payouts, and SHA-256 hash of Access Token.',
-        status: isBlockedByDpop ? 'fail' : 'pass',
+        status: isBlockedByDpop ? 'neutral' : 'pass',
       },
     ];
 
@@ -432,12 +436,12 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
       title: step3Pending
         ? 'Copied DPoP-bound token presented by attacker'
         : isBlockedByDpop
-          ? 'Payments API refused replay (401 · Key mismatch)'
+          ? 'Payments API refused replay (401 · Missing proof)'
           : isBearerBreach
             ? 'Payments API allowed stolen bearer replay (200 · Breach)'
-            : 'Payments API verified DPoP proof & allowed payout (200)',
+            : dpopEnabled ? 'Payments API verified DPoP proof & allowed payout (200)' : 'Payments API accepted the CLI’s bearer token (200)',
       subtitle: dpopEnabled
-        ? 'Authorization: DPoP <AS token> + DPoP: <CLI proof>'
+        ? (attackActive ? 'Bound token presented alone' : 'Bound token with per-request proof')
         : 'Authorization: Bearer <AS token> (no proof of possession)',
       senderLabel: attackActive ? 'Attacker (Log Tap)' : 'payments-cli',
       receiverLabel: 'Payments API',
@@ -455,12 +459,12 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
           ? '401 · Payments API refused the replay because the attacker cannot sign a DPoP proof matching cnf.jkt.'
           : isBearerBreach
             ? '200 · Breach: Payments API accepted the stolen plain bearer token because it has no key binding.'
-            : '200 · Payments API matched the CLI’s ES256 DPoP proof to cnf.jkt and executed POST /v1/payouts.',
+            : !dpopEnabled ? '200 · Payments accepted the CLI’s unexpired bearer token for this API and its payouts:execute scope.' : '200 · Payments API matched the CLI’s ES256 DPoP proof to cnf.jkt and executed POST /v1/payouts.',
       summary: dpopEnabled
         ? 'Payments API verifies BOTH the Authorization Server’s Access Token and the caller’s per-request DPoP proof.'
         : 'Without proof of possession, a copied bearer token acts like cash for its entire 1-hour lifetime.',
       whyItMatters:
-        'Sender-constrained tokens turn token theft from a breach into a 401 refusal.',
+        'A copied access token alone cannot satisfy a DPoP-protected resource.',
       http: {
         method: 'POST',
         url: 'https://payments-api.internal/v1/payouts',
@@ -468,7 +472,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
           ? {
               Host: 'payments-api.internal',
               Authorization: `DPoP ${rawAt}`,
-              DPoP: attackActive ? '<missing-or-wrong-key-proof>' : rawProof,
+              ...(!attackActive ? { DPoP: rawProof } : {}),
             }
           : {
               Host: 'payments-api.internal',
@@ -478,7 +482,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
           ? {
               Host: 'payments-api.internal',
               Authorization: `DPoP ${maskedAt}`,
-              DPoP: attackActive ? '<missing-or-wrong-key-proof>' : maskedProof,
+              ...(!attackActive ? { DPoP: maskedProof } : {}),
             }
           : {
               Host: 'payments-api.internal',
@@ -539,7 +543,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
         id: 'dpop-resource',
         role: 'resource',
         label: 'Payments API',
-        subtitle: dpopEnabled ? 'Checks token + DPoP proof' : 'Checks JWT sig only',
+        subtitle: dpopEnabled ? 'Checks token + DPoP proof' : 'Checks issuer, audience, expiry & permission',
         x: 835,
         y: 270,
         badge: step3Pending
@@ -629,7 +633,7 @@ export const ch6DpopSenderConstrained: ChapterDefinition<Ch6State> = {
           : step3Pending
             ? 'Replayed token (no ES256 key)'
             : isBlockedByDpop
-              ? '401 · Key mismatch'
+              ? '401 · Missing proof'
               : '200 · Breach',
         inspector: replayInspector,
       },

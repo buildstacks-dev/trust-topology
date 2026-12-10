@@ -29,7 +29,9 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
   shortTitle: 'API keys',
   learnerQuestion: 'How does an API recognize its caller?',
   technicalSubtitle: 'Direct pairwise trust · Static API keys',
-  timelineLabel: 'Pattern · still in use',
+  timelineLabel: '1988 · Kerberos before the web | 2006 · HTTP Negotiate',
+  timelineSourceUrl: 'https://www.rfc-editor.org/rfc/rfc4559',
+  timelineSourceLabel: 'Kerberos over HTTP (RFC 4559)',
   pathGroup: 'foundations',
   v2Pilot: true,
   title: 'How does an API recognize its caller?',
@@ -48,6 +50,7 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
       title: 'How does Orders recognize Checkout?',
       explanation:
         'A customer clicks Buy. Checkout asks the Orders API you maintain to create an order—but anyone who knows the address can send POST /orders.',
+      teachingNote: 'Network sign-in was already sophisticated before the web. MIT described Kerberos tickets in 1988. Early HTTP had no authentication headers. HTTP/1.0 documented Basic in 1996, and HTTP Negotiate later brought Kerberos to web servers. The API key here illustrates a trust pattern in use today.',
       primaryActionLabel: 'Show the request',
       startStill: true,
       visibleControlIds: [],
@@ -250,7 +253,7 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
         },
         {
           id: 'ch1-b4-c3',
-          text: 'Because these example keys have no expiry, every service whose key was exposed keeps accepting requests until both sides rotate the secret.',
+          text: 'Because these example keys have no expiry, every service whose key was exposed keeps accepting requests until that service disables the stolen key. Installing a replacement at Checkout restores legitimate access.',
           startSec: 7.89,
           endSec: 17.5,
           highlightNodes: ['service-0', 'service-1', 'service-2', 'service-3'],
@@ -393,7 +396,7 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
           ? 'Awaiting key'
           : compromised
             ? 'Compromised · Accepted'
-            : 'Allowed · 201',
+            : sIdx === 0 ? 'Allowed · 201' : 'Allowed · 200',
         verdictTone: awaitingKey
           ? 'pending'
           : compromised
@@ -407,7 +410,7 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
         summary: awaitingKey
           ? `A customer clicked Buy, and ${cName} needs to call ${op} on ${sName}.`
           : compromised
-            ? `Because these example keys have no expiration and no caller binding, ${sName} cannot tell an attacker apart from ${cName} until rotated on both sides.`
+            ? `Because these example keys have no expiration and no caller binding, ${sName} cannot tell an attacker apart from ${cName} until the receiver disables the old key.`
             : `${cName} sent its assigned static key over TLS. ${sName} matched the key hash to "${cName}" and checked its local permission rule.`,
         whyItMatters: awaitingKey
           ? 'Every chapter returns to one question: why would the receiver trust this request?'
@@ -424,7 +427,7 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
           {
             question: 'What happens if it expires?',
             answer:
-              'These example keys have no configured expiry, so a leaked key keeps working until operators rotate it on both sides.',
+              'These example keys have no configured expiry, so a leaked key keeps working until the service disables it. Installing a replacement at Checkout restores access.',
           },
         ],
         http: awaitingKey
@@ -446,9 +449,7 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
                 sIdx === 0
                   ? { item_id: 'sku_4821', quantity: 1 }
                   : undefined,
-              responseStatus: compromised
-                ? '201 Created (Accepted stolen key!)'
-                : sIdx === 0
+              responseStatus: sIdx === 0
                   ? '201 Created'
                   : '200 OK',
               responseBody: {
@@ -652,22 +653,30 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
         inspector: insp,
       });
       if (M > 1) {
-        const safeInsp = buildPairInspector(0, 1, false, false);
-        exchanges.push({
-          id: 'ex-safe-ledger',
-          edgeId: 'edge-0-1',
-          sender: 'Stolen Orders key',
-          receiver: getServiceName(1),
-          operation: 'GET /records',
-          verdictLabel: 'Unaffected · 401',
-          verdictTone: 'allowed',
-          inspector: {
-            ...safeInsp,
-            verdictLabel: 'Unaffected · 401',
-            verdictTone: 'allowed',
-            verdictSentence: `${getServiceName(1)} rejects Checkout’s Orders key because each service holds a distinct pairwise secret.`,
+        const ledger = getServiceName(1);
+        const refusal: InspectorTargetData = {
+          id: 'ch1-orders-key-at-ledger', kind: 'packet',
+          title: 'Ledger checks the copied Orders key', subtitle: 'Same presenter and key, different receiver',
+          senderLabel: 'Holder of stolen Orders key', receiverLabel: ledger,
+          verdictLabel: '401 · Unrecognized key', verdictTone: 'refused',
+          verdictSentence: 'The identical key works at Orders. Ledger has no matching key in its own table.',
+          summary: 'Without a matching key, Ledger cannot identify a caller or authorize the read.',
+          whyItMatters: 'Losing this one key exposes one receiver.',
+          http: {
+            method: 'GET', url: `https://${toHostSlug(ledger)}.internal/v1/records`,
+            headers: { Authorization: `ApiKey ${primaryKey}` },
+            maskedHeaders: { Authorization: `ApiKey ${maskedPrimaryKey}` },
+            responseStatus: '401 Unauthorized', responseBody: { error: 'unrecognized_key' },
           },
+          token: { rawToken: primaryKey, maskedToken: maskedPrimaryKey, isExampleData: true,
+            tokenTypeLabel: 'Copied Checkout → Orders API key' },
+        };
+        exchanges.push({
+          id: 'ex-safe-ledger', edgeId: 'edge-0-1', sender: 'Stolen Orders key', receiver: ledger,
+          operation: 'GET /records', verdictLabel: refusal.verdictLabel!, verdictTone: 'refused', inspector: refusal,
         });
+        const ledgerEdge = edges.find(edge => edge.id === 'edge-0-1');
+        if (ledgerEdge) ledgerEdge.inspector = refusal;
       }
     } else if (exposureMode === 'keystore') {
       const indices = Array.from({ length: Math.min(M, 3) }, (_, k) => k);
@@ -715,9 +724,9 @@ export const ch1NaiveMesh: ChapterDefinition<Ch1State> = {
           edgeId: `edge-${i}-3`,
           sender: getClientName(i),
           receiver: getServiceName(3),
-          operation: 'New pairwise key',
-          verdictLabel: 'Issued (+1)',
-          verdictTone: 'info',
+          operation: 'Read with newly issued key',
+          verdictLabel: 'Allowed · 200',
+          verdictTone: 'allowed',
           inspector: insp,
         });
       }

@@ -23,7 +23,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
   shortTitle: 'RFC 7523 M2M',
   learnerQuestion: 'How does a service prove who it is?',
   technicalSubtitle: 'Signed client assertions · RFC 7523',
-  timelineLabel: 'RFC 7523 · 2015',
+  timelineLabel: 'RFC 7523 · 2015 / RFC 10070 update · 2026',
   timelineSourceUrl: 'https://datatracker.ietf.org/doc/html/rfc7523#section-2',
   timelineSourceLabel: 'RFC 7523 §2',
   pathGroup: 'core',
@@ -42,7 +42,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
       id: 'ch4-beat-1',
       title: 'How does the Authorization Server trust Billing’s key?',
       explanation:
-        'Before Billing signs anything, its team locks an RSA private key inside Billing’s vault and registers ONLY its public key with the Authorization Server—never with downstream APIs.',
+        'Billing runs overnight with nobody there to sign in. How can the issuer recognize it without storing a copy of its secret? Billing keeps a private key and registers the corresponding public key with the issuer.',
       primaryActionLabel: 'Register public key',
       startStill: true,
       visibleControlIds: [],
@@ -127,7 +127,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         },
         {
           id: 'ch4-b2-r2',
-          text: 'Sending self-signed proofs directly to microservices would force every API to sync thousands of caller public keys and leave no central place to grant permissions.',
+          text: 'In this direct design, each API manages caller keys. It still needs an independent rule for what each caller may do.',
           highlightNodes: ['svc-ledger', 'svc-tax', 'svc-audit'],
           durationMs: 8500,
         },
@@ -141,7 +141,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
       inspectButtonLabel: 'Inspect minted token',
       visibleControlIds: [],
       architectNote:
-        'TLS 1.3 already encrypts the wire symmetrically (ECDHE + AES-GCM), so the application layer skips Kerberos-style custom symmetric session keys.',
+        'TLS protects the connection. The access-token signature lets a service verify the issuer and the exact claims it approved.',
       audioSrc: '/audio/ch4-b3.mp3',
       cues: [
         {
@@ -189,14 +189,14 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
       id: 'ch4-beat-5',
       title: 'What breaks if Billing sends its own JWT directly to APIs?',
       explanation:
-        'Toggle Direct Client-JWT mode to see three architectural breakdowns: N × M public key syncing, caller self-asserted scopes, and no central revocation choke point.',
+        'Toggle Direct Client-JWT mode to see three choices in this example: N × M public key syncing, caller self-asserted scopes, and no central revocation choke point.',
       inspectButtonLabel: 'Inspect direct JWT',
       visibleControlIds: ['directJwtAntiPattern'],
       audioSrc: '/audio/ch4-b5.mp3',
       cues: [
         {
           id: 'ch4-b5-c1',
-          text: 'Compare RFC 7523 token exchange with sending Billing’s own JWT directly to every microservice. Skipping the issuer brings back N-by-M key distribution and self-asserted permissions.',
+          text: 'Compare RFC 7523 token exchange with sending Billing’s own JWT directly to every microservice. In this example each API copies every caller key and accepts caller-supplied permissions. A receiver can instead apply its own authorization policy.',
           highlightNodes: ['m2m-client', 'auth-server'],
           durationMs: 10000,
         },
@@ -237,13 +237,13 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
 
     const assertionHeader = {
       alg: 'RS256',
-      typ: 'JWT',
+      typ: 'client-authentication+jwt',
       kid: 'svc-billing-rsa-01',
     };
     const assertionPayload = {
       iss: 'svc_billing',
       sub: 'svc_billing',
-      aud: 'https://auth.acme.internal/oauth/token',
+      aud: 'https://auth.acme.internal',
       jti: 'assert_4d89a01f2c',
       iat: 1775600000,
       exp: 1775600060,
@@ -263,6 +263,8 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
     const mintedPayload = {
       iss: 'https://auth.acme.internal',
       sub: 'svc_billing',
+      client_id: 'svc_billing',
+      jti: 'billing-access-01',
       aud: ['https://ledger-api.internal', 'https://tax-engine.internal'],
       scope: 'ledger:write tax:calculate',
       iat: 1775600000,
@@ -307,9 +309,9 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
     const assertionInspector: InspectorTargetData = {
       id: `ch4-assertion-${step2Pending}`,
       kind: 'packet',
-      rfc: 'RFC 7523 §2.2 (Client Authentication)',
+      rfc: 'RFC 7523 §2.2, updated by RFC 10070',
       title: 'Signed client assertion JWT (60s)',
-      subtitle: 'Client authentication for client_credentials · aud = /oauth/token',
+      subtitle: 'Client authentication for client_credentials · aud = AS issuer identifier',
       senderLabel: 'Billing',
       receiverLabel: 'Authorization Server',
       verdictLabel: step2Pending ? 'Awaiting decision' : '200 · Authenticated',
@@ -318,7 +320,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         ? 'Billing signed a 60-second client assertion with its private key. Choose which system should receive it.'
         : 'Authorization Server verified Billing’s signature with its registered public key and authenticated the client_credentials request.',
       summary:
-        'Replaces shared client_secret strings with a short-lived asymmetric proof. Notice aud is strictly the Authorization Server’s token endpoint.',
+        'Replaces shared client_secret strings with a short-lived asymmetric proof. The POST goes to the token endpoint. RFC 10070 requires the sole audience to be the issuer identifier.',
       whyItMatters:
         'Distinguish §2.2 client assertion (proving client identity) from §2.1 JWT authorization grant (seen in Chapter 7).',
       askQuestions: [
@@ -361,101 +363,105 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         claimAnnotations: [
           {
             claim: 'aud',
-            label: 'Locked to /oauth/token',
+            label: 'Audience = issuer identifier',
             whyItMatters: 'Only the Authorization Server token endpoint accepts this assertion.',
             highlight: 'good',
           },
           {
             claim: 'jti',
             label: 'Single-use nonce',
-            whyItMatters: 'Prevents replay within the 60-second lifetime.',
+            whyItMatters: 'This issuer records accepted jti values until expiry and rejects a second use.',
             highlight: 'good',
           },
         ],
       },
     };
 
-    const targetMeta =
-      targetApi === 'audit'
-        ? { name: 'Audit Stream', host: 'audit-stream.internal', allowed: false }
-        : targetApi === 'tax'
-          ? { name: 'Tax Engine', host: 'tax-engine.internal', allowed: true }
-          : { name: 'Ledger API', host: 'ledger-api.internal', allowed: true };
+    function apiCall(api: Ch4TargetApi): InspectorTargetData {
+      const targetMeta =
+        api === 'audit'
+          ? { name: 'Audit Stream', host: 'audit-stream.internal', allowed: false }
+          : api === 'tax'
+            ? { name: 'Tax Engine', host: 'tax-engine.internal', allowed: true }
+            : { name: 'Ledger API', host: 'ledger-api.internal', allowed: true };
 
-    const apiChecks: VerificationCheckItem[] = [
-      {
-        id: 'c4-sig',
-        label: '1. Verify Authorization Server JWKS signature',
-        detail: 'Valid RS256 signature from https://auth.acme.internal.',
-        status: 'pass',
-      },
-      {
-        id: 'c4-aud',
-        label: '2. Check intended audience (aud)',
-        detail: targetMeta.allowed
-          ? `Found https://${targetMeta.host} in aud list.`
-          : 'FAILED: aud lists ledger-api and tax-engine only — audit-stream is excluded.',
-        status: targetMeta.allowed ? 'pass' : 'fail',
-      },
-      {
-        id: 'c4-exp',
-        label: '3. Check expiry (exp) & scope',
-        detail: 'Unexpired 1-hour token.',
-        status: 'pass',
-      },
-    ];
+      const apiChecks: VerificationCheckItem[] = [
+        {
+          id: 'c4-sig',
+          label: '1. Verify Authorization Server JWKS signature',
+          detail: 'Expected at+jwt, allowed RS256 and verified signature from the configured issuer.',
+          status: 'pass',
+        },
+        {
+          id: 'c4-aud',
+          label: '2. Check intended audience (aud)',
+          detail: targetMeta.allowed
+            ? `Found https://${targetMeta.host} in aud list.`
+            : 'FAILED: aud lists ledger-api and tax-engine only — audit-stream is excluded.',
+          status: targetMeta.allowed ? 'pass' : 'fail',
+        },
+        {
+          id: 'c4-exp',
+          label: '3. Check expiry (exp) & scope',
+          detail: targetMeta.allowed ? `Unexpired. Permission granted: ${api === 'tax' ? 'tax:calculate' : 'ledger:write'}.` : 'Skipped after audience failure.',
+          status: targetMeta.allowed ? 'pass' : 'neutral',
+        },
+      ];
 
-    const apiCallInspector: InspectorTargetData = {
-      id: `ch4-api-${targetApi}`,
-      kind: 'packet',
-      rfc: 'RFC 9068 §4',
-      title: targetMeta.allowed
-        ? `${targetMeta.name} accepted AS-minted token`
-        : 'Audit Stream refused token (401 · not in aud)',
-      subtitle: 'Microservice verifies Authorization Server JWKS + aud claim',
-      senderLabel: 'Billing',
-      receiverLabel: targetMeta.name,
-      verdictLabel: targetMeta.allowed ? '200 · Allowed' : '401 · Refused',
-      verdictTone: targetMeta.allowed ? 'allowed' : 'refused',
-      verdictSentence: targetMeta.allowed
-        ? `200 · ${targetMeta.name} verified the Authorization Server’s signature and confirmed its URI is in aud.`
-        : '401 · Audit Stream refused the token because aud lists only ledger-api and tax-engine.',
-      summary:
-        'Downstream APIs hold zero Billing public keys. They trust 1 Authorization Server JWKS and enforce their own audience check.',
-      whyItMatters:
-        'Aligning aud to explicit target APIs bounds blast radius even when a machine holds a valid AS-signed token.',
-      http: {
-        method: 'POST',
-        url: `https://${targetMeta.host}/v1/events`,
-        headers: {
-          Host: targetMeta.host,
-          Authorization: `Bearer ${rawMinted}`,
+      return {
+        id: `ch4-api-${api}`,
+        kind: 'packet',
+        rfc: 'RFC 9068 §4',
+        title: targetMeta.allowed
+          ? `${targetMeta.name} accepted AS-minted token`
+          : 'Audit Stream refused token (401 · not in aud)',
+        subtitle: 'Microservice verifies Authorization Server JWKS + aud claim',
+        senderLabel: 'Billing',
+        receiverLabel: targetMeta.name,
+        verdictLabel: targetMeta.allowed ? '200 · Allowed' : '401 · Refused',
+        verdictTone: targetMeta.allowed ? 'allowed' : 'refused',
+        verdictSentence: targetMeta.allowed
+          ? `200 · ${targetMeta.name} verified the Authorization Server’s signature and confirmed its URI is in aud.`
+          : '401 · Audit Stream refused the token because aud lists only ledger-api and tax-engine.',
+        summary:
+          'Downstream APIs hold zero Billing public keys. They trust 1 Authorization Server JWKS and enforce their own audience check.',
+        whyItMatters:
+          'Aligning aud to explicit target APIs bounds blast radius even when a machine holds a valid AS-signed token.',
+        http: {
+          method: 'POST',
+          url: `https://${targetMeta.host}/v1/events`,
+          headers: {
+            Host: targetMeta.host,
+            Authorization: `Bearer ${rawMinted}`,
+          },
+          maskedHeaders: {
+            Host: targetMeta.host,
+            Authorization: `Bearer ${maskedMinted}`,
+          },
+          responseHeaders: targetMeta.allowed ? undefined : { 'WWW-Authenticate': 'Bearer error="invalid_token"' },
+          responseStatus: targetMeta.allowed
+            ? '200 OK'
+            : '401 Unauthorized (invalid_token)',
+          transportNote: 'Simulated application-layer HTTP over TLS (example data).',
         },
-        maskedHeaders: {
-          Host: targetMeta.host,
-          Authorization: `Bearer ${maskedMinted}`,
+        token: {
+          rawToken: rawMinted,
+          maskedToken: maskedMinted,
+          isExampleData: true,
+          tokenTypeLabel: 'AS-Minted Access Token (at+jwt · Example Data)',
+          header: mintedHeader,
+          payload: mintedPayload,
+          verificationChecks: apiChecks,
+          receiverRecordsLabel: `Trusted Issuer Config Stored by ${targetMeta.name}`,
+          receiverRecords: {
+            trusted_issuer: 'https://auth.acme.internal',
+            expected_audience: `https://${targetMeta.host}`,
+            billing_public_key_stored_here: false,
+          },
         },
-        responseStatus: targetMeta.allowed
-          ? '200 OK'
-          : '401 Unauthorized (invalid_audience)',
-        transportNote: 'Simulated application-layer HTTP over TLS (example data).',
-      },
-      token: {
-        rawToken: rawMinted,
-        maskedToken: maskedMinted,
-        isExampleData: true,
-        tokenTypeLabel: 'AS-Minted Access Token (at+jwt · Example Data)',
-        header: mintedHeader,
-        payload: mintedPayload,
-        verificationChecks: apiChecks,
-        receiverRecordsLabel: `Trusted Issuer Config Stored by ${targetMeta.name}`,
-        receiverRecords: {
-          trusted_issuer: 'https://auth.acme.internal',
-          expected_audience: `https://${targetMeta.host}`,
-          billing_public_key_stored_here: false,
-        },
-      },
-    };
+      };
+    }
+    const apiCallInspector = apiCall(targetApi);
 
     const services = [
       { id: 'svc-ledger', key: 'ledger' as const, name: 'Ledger API', y: 215 },
@@ -530,7 +536,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
                 ? ('blocked' as const)
                 : ('verified' as const)
               : ('normal' as const),
-          inspector: apiCallInspector,
+          inspector: apiCall(svc.key),
         };
       }),
     ];
@@ -542,7 +548,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         aud: 'https://ledger-api.internal',
         scope: 'admin:* ledger:drop_tables',
       };
-      const rawSelf = buildSimulatedJwt(assertionHeader, selfPayload, 'self');
+      const rawSelf = buildSimulatedJwt({ ...assertionHeader, typ: 'JWT' }, selfPayload, 'self');
       const directInspector: InspectorTargetData = {
         id: 'ch4-direct-anti',
         kind: 'packet',
@@ -553,7 +559,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         verdictLabel: 'Architectural breakdown',
         verdictTone: 'compromised',
         verdictSentence:
-          'Skipping /oauth/token forces every microservice to sync caller public keys, lets callers write their own scopes, and removes central revocation.',
+          'This design copies every caller key to every service and trusts scopes chosen by Billing. The services could instead look up permissions in a separate policy store.',
         summary:
           'A client-signed JWT proves authentication only—never let a caller mint its own authorization scopes.',
         whyItMatters:
@@ -563,7 +569,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
           maskedToken: `${rawSelf.slice(0, 18)}••••${rawSelf.slice(-10)}`,
           isExampleData: true,
           tokenTypeLabel: 'Self-Asserted Client JWT (Anti-Pattern)',
-          header: assertionHeader,
+          header: { ...assertionHeader, typ: 'JWT' },
           payload: selfPayload,
         },
       };
@@ -687,6 +693,12 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         inspector: assertionInspector,
       });
     } else if (stepIndex === 2) {
+      const issuance: InspectorTargetData = {
+        ...assertionInspector, id: 'ch4-issued', title: 'Billing receives the issuer-signed access token',
+        subtitle: 'Response to the authenticated client credentials request', senderLabel: 'Authorization Server', receiverLabel: 'Billing',
+        verdictSentence: 'The issuer returns the access token for Ledger and Tax after evaluating Billing’s permissions.',
+        token: { rawToken: rawMinted, maskedToken: maskedMinted, isExampleData: true, tokenTypeLabel: 'Issued access token', header: mintedHeader, payload: mintedPayload },
+      };
       edges.push({
         id: 'rfc7523-mint',
         from: 'auth-server',
@@ -694,7 +706,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         curveOffset: 40,
         status: 'verified',
         label: 'Signed token (aud: ledger, tax)',
-        inspector: apiCallInspector,
+        inspector: issuance,
       });
       packets.push({
         id: 'pkt-ch4-mint',
@@ -703,7 +715,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         label: 'AS Access JWT',
         ttlLabel: '1h',
         status: 'verified',
-        inspector: apiCallInspector,
+        inspector: issuance,
       });
       exchanges.push({
         id: 'ex-ch4-mint',
@@ -713,7 +725,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         operation: 'Sign scoped JWT',
         verdictLabel: 'aud: ledger, tax',
         verdictTone: 'allowed',
-        inspector: apiCallInspector,
+        inspector: issuance,
       });
     } else {
       services.forEach((svc, idx) => {
@@ -730,7 +742,7 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
                 ? '401 · Not in aud'
                 : '200 · Allowed'
               : undefined,
-          inspector: apiCallInspector,
+          inspector: apiCall(svc.key),
         });
       });
 
@@ -751,28 +763,11 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         inspector: apiCallInspector,
       });
 
-      exchanges.push(
-        {
-          id: 'ex-ch4-ledger',
-          edgeId: 'rfc7523-call-svc-ledger',
-          sender: 'Billing',
-          receiver: 'Ledger API',
-          operation: 'Bearer AS JWT',
-          verdictLabel: '200 · Allowed',
-          verdictTone: 'allowed',
-          inspector: apiCallInspector,
-        },
-        {
-          id: 'ex-ch4-audit',
-          edgeId: 'rfc7523-call-svc-audit',
-          sender: 'Billing',
-          receiver: 'Audit Stream',
-          operation: 'Bearer AS JWT',
-          verdictLabel: '401 · Not in aud',
-          verdictTone: 'refused',
-          inspector: apiCallInspector,
-        }
-      );
+      for (const service of services) {
+        const inspection = apiCall(service.key);
+        exchanges.push({ id: `ex-ch4-${service.key}`, edgeId: `rfc7523-call-${service.id}`, sender: 'Billing',
+          receiver: service.name, operation: 'Bearer AS JWT', verdictLabel: inspection.verdictLabel!, verdictTone: inspection.verdictTone!, inspector: inspection });
+      }
     }
 
     return {
@@ -799,11 +794,11 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
           { label: 'Billing', role: 'client', badge: '.pem vaulted' },
           {
             label:
-              stepIndex <= 2 ? 'Auth Server' : targetMeta.name,
+              stepIndex <= 2 ? 'Auth Server' : apiCallInspector.receiverLabel!,
             role: stepIndex <= 2 ? 'authority' : 'resource',
             badge:
               stepIndex === 3
-                ? targetMeta.allowed
+                ? (targetApi !== 'audit')
                   ? '200 · Allowed'
                   : '401 · Refused'
                 : 'Verifier',
@@ -818,17 +813,17 @@ export const ch4MachineRfc7523: ChapterDefinition<Ch4State> = {
         verdictLabel:
           stepIndex === 1 && step2Pending
             ? 'Awaiting decision'
-            : stepIndex === 3 && !targetMeta.allowed
+            : stepIndex === 3 && !(targetApi !== 'audit')
               ? '401 · Refused'
               : 'Allowed',
         verdictTone:
           stepIndex === 1 && step2Pending
             ? 'pending'
-            : stepIndex === 3 && !targetMeta.allowed
+            : stepIndex === 3 && !(targetApi !== 'audit')
               ? 'refused'
               : 'allowed',
       },
-      defaultInspector: exchanges[0]?.inspector ?? apiCallInspector,
+      defaultInspector: stepIndex === 3 ? apiCallInspector : exchanges[0]?.inspector ?? apiCallInspector,
     };
   },
 };

@@ -149,8 +149,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               </h1>
 
               <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-[15px]">
-                Modern agentic security evolved from forty years of solving one
-                engineering question:{' '}
+                API keys, tickets, and tokens coexist in deployed systems. Each answers the same question:{' '}
                 <strong className="font-semibold text-[var(--text-primary)]">
                   &ldquo;Why would the receiver trust this request?&rdquo;
                 </strong>{' '}
@@ -191,7 +190,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             {/* Right: 4-Stage Visual Topology Progression SVG */}
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 p-4 backdrop-blur-sm lg:col-span-5">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10.5px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
-                <span>The 40-Year Topology Shift</span>
+                <span>Trust patterns across the course</span>
                 <span className="font-mono-tabular text-cyan-400">
                   N × M → N + M → Agents
                 </span>

@@ -54,7 +54,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
       startStill: true,
       visibleControlIds: [],
       architectNote:
-        'The historical link is Kerberos at MIT (1988), which introduced a trusted third party. This chapter uses modern signed JWTs and public-key verification (JWKS) to illustrate the same architectural shift.',
+        'The historical link is Kerberos at MIT (1988), which used a trusted ticket service and symmetric keys. This chapter uses modern signed JWTs and public-key verification (JWKS) to illustrate the same architectural shift.',
       audioSrc: '/audio/ch2-b1.mp3',
       cues: [
         {
@@ -125,14 +125,15 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
       id: 'ch2-beat-3',
       title: 'The issuer signs a short-lived token',
       explanation:
-        'The Authorization Server checks central policy and signs a short-lived token with its vaulted private key. Services only need the issuer’s public keys to verify signatures later.',
+        'If Orders and Ledger shared a signing secret, either could mint a token the other would accept. Here only the issuer holds the private key. Orders gets the public key from its trusted issuer and can check who signed the token and whether it changed.',
+      quickCheck: { question: 'Could Ledger mint a valid Orders token with only the public key?', yesIsCorrect: false, explanation: 'Verification needs the public key. Creating a signature needs the private key held by the issuer. TLS protects the token in transit.' },
       inspectButtonLabel: 'Inspect exchange',
       visibleControlIds: [],
       audioSrc: '/audio/ch2-b3.mp3',
       cues: [
         {
           id: 'ch2-b3-c1',
-          text: 'The Authorization Server checks central policy and signs a short-lived token using its private key.',
+          text: 'Suppose Orders and Ledger shared a signing secret. Either service could write its own token, and the other would accept the signature.',
           startSec: 0.0,
           endSec: 6.93,
           highlightNodes: ['auth-server'],
@@ -140,7 +141,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         },
         {
           id: 'ch2-b3-c2',
-          text: 'That private key never leaves the issuer’s vault. Services only need the issuer’s public keys to verify signatures later.',
+          text: 'Give the signing key to the issuer alone. Now Orders can use a trusted public key to check the signature. It can spot a changed order permission, but it cannot sign a new one.',
           startSec: 6.93,
           endSec: 15.41,
           highlightNodes: ['auth-server', 'client-0'],
@@ -420,6 +421,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
     const jwtPayload = {
       iss: 'https://auth.acme.internal',
       sub: 'caller:checkout',
+      client_id: 'checkout',
       aud:
         scenario === 'wrong-aud'
           ? 'https://ledger-api.internal'
@@ -436,7 +438,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
       {
         id: 'chk-key',
         label: '1. Select trusted public key',
-        detail: 'Matched kid "as-key-2026-04" in cached JWKS from auth.acme.internal.',
+        detail: 'Require typ at+jwt and an allowed algorithm (RS256 here). Select kid from the configured issuer’s cached JWKS.',
         status: 'pass',
       },
       {
@@ -481,9 +483,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         ? '201 Created'
         : scenario === 'read-only'
           ? '403 Forbidden (insufficient_scope)'
-          : scenario === 'wrong-aud'
-            ? '401 Unauthorized (invalid_audience)'
-            : '401 Unauthorized (token_expired)';
+          : '401 Unauthorized (invalid_token)';
 
     const verdictLabel = step4Pending
       ? 'Awaiting decision'
@@ -577,9 +577,11 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         url: 'https://auth.acme.internal/oauth/token',
         headers: {
           Host: 'auth.acme.internal',
+          Authorization: 'Basic Y2hlY2tvdXQ6ZXhhbXBsZS1zZWNyZXQ=',
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        body: `grant_type=client_credentials&client_id=checkout&audience=https://${ordersHost}&scope=orders:create`,
+        maskedHeaders: { Host: 'auth.acme.internal', Authorization: 'Basic ••••', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `grant_type=client_credentials&resource=https://${ordersHost}&scope=orders:create`,
         responseStatus: '200 OK',
         responseBody: {
           access_token: maskedJwt,
@@ -656,16 +658,14 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         },
         body: { item_id: 'sku_4821', quantity: 1 },
         responseStatus,
+        responseHeaders: isRefused ? { 'WWW-Authenticate': scenario === 'read-only'
+          ? 'Bearer error="insufficient_scope", scope="orders:create"' : 'Bearer error="invalid_token"' } : undefined,
         responseBody: step4Pending
           ? { status: 'awaiting_receiver_decision' }
           : isRefused
             ? {
                 error:
-                  scenario === 'wrong-aud'
-                    ? 'invalid_audience'
-                    : scenario === 'expired'
-                      ? 'token_expired'
-                      : 'insufficient_scope',
+                  scenario === 'read-only' ? 'insufficient_scope' : 'invalid_token',
                 signature_was_valid: true,
                 decision: 'refused',
               }
@@ -871,6 +871,12 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         inspector: authRequestInspector,
       });
     } else if (stepIndex === 2) {
+      const issuance: InspectorTargetData = {
+        ...authRequestInspector, id: 'ch2-issued-token', senderLabel: 'Authorization Server', receiverLabel: checkoutName,
+        title: 'The issuer returns Checkout’s access token', verdictLabel: '200 · Token issued',
+        verdictSentence: 'Checkout receives the signed token in the HTTPS token response.',
+        token: { rawToken: rawJwt, maskedToken: maskedJwt, isExampleData: true, tokenTypeLabel: 'Issued access token', header: jwtHeader, payload: jwtPayload },
+      };
       edges.push({
         id: 'mint-return-0',
         from: 'auth-server',
@@ -878,7 +884,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         curveOffset: 38,
         status: 'verified',
         label: 'Signed token (1h)',
-        inspector: resourceCallInspector,
+        inspector: issuance,
       });
       packets.push({
         id: 'ch2-pkt-mint',
@@ -888,7 +894,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         ttlLabel: '1h',
         ttlProgress: 0.9,
         status: 'verified',
-        inspector: resourceCallInspector,
+        inspector: issuance,
       });
       exchanges.push({
         id: 'ex-ch2-mint',
@@ -898,7 +904,7 @@ export const ch2TrustTriangle: ChapterDefinition<Ch2State> = {
         operation: 'Sign scoped JWT',
         verdictLabel: 'Issued · 1h',
         verdictTone: 'allowed',
-        inspector: resourceCallInspector,
+        inspector: issuance,
       });
     } else {
       const avgTopY = (clientLayout.ys[0] + serviceLayout.ys[0]) / 2;

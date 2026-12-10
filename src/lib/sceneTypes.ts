@@ -74,6 +74,7 @@ export interface XRayHttpPreview {
   maskedHeaders?: Record<string, string>;
   body?: string | Record<string, unknown>;
   responseStatus: string;
+  responseHeaders?: Record<string, string>;
   responseBody?: Record<string, unknown>;
   transportNote?: string;
 }

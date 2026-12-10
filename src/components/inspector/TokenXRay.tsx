@@ -356,6 +356,11 @@ export const TokenXRay: React.FC<TokenXRayProps> = ({
                   {target.http.responseStatus}
                 </span>
               </div>
+              {target.http.responseHeaders && (
+                <pre className="mt-1.5 overflow-x-auto text-[11px]">
+                  {Object.entries(target.http.responseHeaders).map(([name, value]) => `${name}: ${value}`).join('\n')}
+                </pre>
+              )}
               {target.http.responseBody && (
                 <pre className="mt-1.5 overflow-x-auto text-[11px] text-[var(--text-secondary)]">
                   {JSON.stringify(target.http.responseBody, null, 2)}
@@ -386,7 +391,7 @@ export const TokenXRay: React.FC<TokenXRayProps> = ({
             {displayedRawToken && (
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-2 font-mono-tabular text-[10.5px] break-all text-[var(--text-secondary)]">
                 <div className="mb-1 flex items-center justify-between font-sans text-[10px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
-                  <span>Sent on the request</span>
+                  <span>Credential value</span>
                   {target.token.maskedToken && (
                     <button
                       type="button"
@@ -444,8 +449,8 @@ export const TokenXRay: React.FC<TokenXRayProps> = ({
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-2.5 font-mono-tabular text-[11px]">
                 <div className="mb-1 text-[10px] font-semibold tracking-wider text-cyan-400 uppercase">
                   {target.token.payload
-                    ? 'Inside the Credential · Claims (Signed by Issuer)'
-                    : 'Inside the Credential (Caller-Sent Value)'}
+                    ? 'Inside the credential · Payload'
+                    : 'Credential details'}
                 </div>
                 {Object.entries(
                   target.token.payload ?? target.token.opaquePreview ?? {}

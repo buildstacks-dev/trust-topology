@@ -8,10 +8,7 @@ import type {
   StationaryExchangeRow,
   VerificationCheckItem,
 } from '../../lib/sceneTypes';
-import {
-  buildOpaqueGithubToken,
-  buildSimulatedJwt,
-} from '../../lib/tokenGenerator';
+import { githubInstallation } from '../../lib/githubInstallation';
 
 export interface Ch5State extends Record<string, unknown> {
   archMode: 'github-app' | 'oauth-app' | 'fine-pat';
@@ -56,7 +53,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
       cues: [
         {
           id: 'ch5-b1-c1',
-          text: 'An engineering team wants a bot to open pull requests on one repository without tying automation to a human employee seat.',
+          text: 'An engineering team wants a bot to open pull requests on one repository without tying automation to a user account.',
           highlightNodes: ['gh-app-builder'],
           durationMs: 6500,
         },
@@ -105,11 +102,11 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
     },
     {
       id: 'ch5-beat-3',
-      title: 'Can builder-agent push to infra-prod with this token?',
+      title: 'Can builder-agent create a branch in infra-prod with this token?',
       explanation:
         'Org installation covers 3 repos · Token requested only: acme/repo-a',
       postRevealExplanation:
-        '403 · GitHub refused the push to infra-prod because this installation token was downscoped to acme/repo-a only.',
+        '403 · GitHub refused the ref creation to infra-prod because this installation token was downscoped to acme/repo-a only.',
       prediction: {
         id: 'ch5-pred-infraprod',
         prompt: '',
@@ -151,7 +148,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         },
         {
           id: 'ch5-b3-c3',
-          text: 'Now builder-agent tries to push a commit to infra-prod. Should GitHub allow it?',
+          text: 'Now builder-agent tries to create a Git reference to infra-prod. Should GitHub allow it?',
           highlightNodes: ['infra-prod'],
           highlightEdges: ['gh-repo-call-infra-prod'],
           durationMs: 5000,
@@ -171,14 +168,14 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
       id: 'ch5-beat-4',
       title: 'How do two bots enforce branch protection?',
       explanation:
-        'builder-agent[bot] opens a pull request on acme/repo-a; a separate review-agent[bot] installation reviews and approves it—enforcing separation of duties without human employee seats.',
+        'builder-agent[bot] opens a pull request on acme/repo-a; a separate review-agent[bot] installation reviews and approves it—with separate bot identities. Whether the review counts depends on repository rules.',
       inspectButtonLabel: 'Inspect bot exchange',
       visibleControlIds: [],
       audioSrc: '/audio/ch5-b4.mp3',
       cues: [
         {
           id: 'ch5-b4-c1',
-          text: 'Because builder-agent acts under its own bot identity, a separate review-agent app installation can review and approve its pull request—enforcing branch protection without human seat coupling.',
+          text: 'Because builder-agent acts under its own bot identity, a separate review-agent app installation can review and approve its pull request—satisfying this repository’s rule when the reviewer is eligible.',
           highlightNodes: ['gh-app-builder', 'gh-app-reviewer', 'repo-a'],
           durationMs: 10000,
         },
@@ -197,7 +194,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
       cues: [
         {
           id: 'ch5-b5-c1',
-          text: 'Compare all three GitHub credential models: GitHub Apps give independent bot identities and per-task downscoping, legacy OAuth Apps grant broad user-level scopes, and fine-grained PATs remain bound to a human seat.',
+          text: 'Compare all three GitHub credential models: GitHub Apps give independent bot identities and per-task downscoping, legacy OAuth Apps grant broad user-level scopes, and fine-grained PATs remain bound to a user account.',
           highlightNodes: ['gh-app-builder', 'gh-oauth-app', 'pat-ci'],
           durationMs: 12000,
         },
@@ -232,7 +229,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
       options: [
         { value: 'contents:write', label: 'contents:write' },
         { value: 'pull_requests:write', label: 'pull_requests:write' },
-        { value: 'administration:write', label: 'repo_creation:write' },
+        { value: 'administration:write', label: 'administration:write (repository settings)' },
       ],
     },
   ],
@@ -287,7 +284,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
           values: {
             'github-app': 'Independent app[bot]',
             'oauth-app': 'Human user shadow',
-            'fine-pat': 'Bound to human seat',
+            'fine-pat': 'Bound to user account',
           },
         },
         {
@@ -328,13 +325,13 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         id: 'ch5-oauth-mode',
         kind: 'packet',
         title: 'Legacy GitHub OAuth App token',
-        subtitle: 'Coarse flat scope="repo" · Coupled to Alice’s human seat',
+        subtitle: 'Coarse flat scope="repo" · Coupled to Alice’s user account',
         senderLabel: 'Legacy OAuth App',
         receiverLabel: 'All Alice’s Repos',
         verdictLabel: 'Over-scoped',
         verdictTone: 'compromised',
         verdictSentence:
-          'An OAuth App with flat scope="repo" unlocks every private repository Alice can access—including infra-prod—and breaks if Alice leaves the org.',
+          'Here Alice can write to infra-prod and the organization allows this OAuth App. Its broad repo scope lets it create the reference under Alice’s identity.',
         summary:
           'OAuth Apps do not sign a 10-minute GitHub App JWT; they act on behalf of a human user with coarse flat scopes.',
         whyItMatters:
@@ -350,7 +347,8 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
             Accept: 'application/vnd.github+json',
             Authorization: 'Bearer gho_9xL2••••0dE',
           },
-          responseStatus: '200 OK (Allowed via coarse flat "repo" scope)',
+          body: { ref: 'refs/heads/update', sha: 'a'.repeat(40) },
+          responseStatus: '201 Created',
           transportNote: 'Simulated application-layer HTTP over TLS (example data).',
         },
         token: {
@@ -359,7 +357,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
           isExampleData: true,
           tokenTypeLabel: 'GitHub OAuth App Token (Example Data)',
           opaquePreview: {
-            principal: 'alice (human seat)',
+            principal: 'alice (user account)',
             scope: 'repo (ALL accessible repos)',
             per_repo_narrowing: 'Not supported',
           },
@@ -430,7 +428,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
             edgeId: 'gho-infra-prod',
             sender: 'Legacy OAuth App',
             receiver: 'acme/infra-prod',
-            operation: 'Push via flat "repo" scope',
+            operation: 'Create ref via "repo" scope',
             verdictLabel: 'Over-scoped',
             verdictTone: 'compromised',
             inspector: oauthInsp,
@@ -438,7 +436,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         ],
         comparison,
         tryItOutcome:
-          'Selected: Legacy OAuth App. Flat "repo" scope unlocks all 3 repositories and remains tied to Alice’s human seat.',
+          'Selected: Legacy OAuth App. In this example Alice and the organization allow access to all three repositories. The credential remains tied to Alice.',
         metrics: [
           { label: 'Selected Model', value: 'OAuth App', tone: 'warn' },
           { label: 'Repo Scope', value: 'All 3 Repos (Flat)', tone: 'danger' },
@@ -468,7 +466,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         verdictLabel: 'Human-coupled',
         verdictTone: 'pending',
         verdictSentence:
-          'Fine-grained PATs restrict access to selected repos, but stay bound to a billed employee seat with multi-day lifetimes and cannot self-approve PRs.',
+          'Fine-grained PATs restrict access to selected repos, but stay bound to a user account with multi-day lifetimes and cannot self-approve PRs.',
         summary:
           'Great for personal developer scripts; brittle for shared team automation or autonomous bots.',
         whyItMatters:
@@ -484,7 +482,8 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
             Accept: 'application/vnd.github+json',
             Authorization: 'Bearer github_pat_••••3456',
           },
-          responseStatus: '201 Created (Committed under Alice’s human seat)',
+          body: { title: 'Update configuration', head: 'update', base: 'main' },
+          responseStatus: '201 Created',
           transportNote: 'Simulated application-layer HTTP over TLS (example data).',
         },
         token: {
@@ -493,7 +492,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
           isExampleData: true,
           tokenTypeLabel: 'Fine-Grained PAT (Example Data)',
           opaquePreview: {
-            principal: 'alice (human seat)',
+            principal: 'alice (user account)',
             scoped_repos: selectedRepos,
             typical_ttl: '30–90 days',
           },
@@ -556,10 +555,10 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         ],
         comparison,
         tryItOutcome:
-          'Selected: Fine-Grained PAT. Supports repo scoping, but stays tied to Alice’s human seat with multi-day lifetimes.',
+          'Selected: Fine-Grained PAT. Supports repo scoping, but stays tied to Alice’s user account with multi-day lifetimes.',
         metrics: [
           { label: 'Selected Model', value: 'Fine-Grained PAT', tone: 'warn' },
-          { label: 'Principal', value: 'Human Seat (alice)', tone: 'warn' },
+          { label: 'Principal', value: 'Alice’s account', tone: 'warn' },
         ],
         focusedMiniScene: {
           title: 'Fine-Grained PAT',
@@ -567,7 +566,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
             { label: 'Alice PAT', role: 'human', badge: '30d static' },
             { label: 'acme/repo-a', role: 'resource', badge: 'Scoped' },
           ],
-          arrowLabel: 'Tied to human employee seat',
+          arrowLabel: 'Tied to user account',
           verdictLabel: 'Human-coupled',
           verdictTone: 'pending',
         },
@@ -575,70 +574,21 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
       };
     }
 
+    if (selectedRepos.length === 0 || selectedPerms.length === 0) {
+      const setup: InspectorTargetData = {
+        id: 'empty-installation-request', kind: 'step', title: 'Choose a repository and permission',
+        subtitle: 'No credential requested', verdictLabel: 'Awaiting selection', verdictTone: 'pending',
+        summary: 'The builder waits until the task has an explicit repository and permission set.',
+        whyItMatters: 'Omitting restrictions from an installation token request can grant the installation’s full default access.',
+      };
+      return { nodes: [{ id: 'gh-app-builder', role: 'client', label: 'builder-agent', x: 495, y: 320, inspector: setup }],
+        edges: [], packets: [], exchanges: [], metrics: [], defaultInspector: setup, tryItOutcome: setup.summary };
+    }
+
     // Default: GitHub App architecture
-    const appJwtHeader = { alg: 'RS256', typ: 'JWT' };
-    const appJwtPayload = { iat: 1775599940, exp: 1775600600, iss: 'Iv23li9x8BuilderApp' };
-    const rawAppJwt = buildSimulatedJwt(appJwtHeader, appJwtPayload, 'gh-app-pem');
-    const maskedAppJwt = `${rawAppJwt.slice(0, 18)}••••${rawAppJwt.slice(-10)}`;
-
-    const ghsSeed = `${selectedRepos.slice().sort().join(',')}|${selectedPerms.slice().sort().join(',')}`;
-    const ghsToken = buildOpaqueGithubToken(ghsSeed);
-    const maskedGhs = `${ghsToken.slice(0, 10)}••••${ghsToken.slice(-4)}`;
-
+    const { appJwtInspector, ghsToken, maskedGhs, ghsSeed } = githubInstallation(selectedRepos, permsObj);
     const isStep3 = stepIndex === 2;
     const step3Pending = isStep3 && !meta?.predictionResolved;
-
-    const appJwtInspector: InspectorTargetData = {
-      id: 'ch5-app-jwt',
-      kind: 'packet',
-      title: 'GitHub App 10-minute authentication JWT',
-      subtitle: 'Signed by App .pem · Authenticates the App to /app/installations',
-      senderLabel: 'builder-agent App',
-      receiverLabel: 'GitHub Auth API',
-      verdictLabel: '201 · Issued',
-      verdictTone: 'allowed',
-      verdictSentence:
-        'GitHub verified builder-agent’s 10-minute App JWT and issued a 1-hour installation credential narrowed to the requested repositories and permissions.',
-      summary:
-        'The App JWT only calls /app/* endpoints—it cannot touch repository code until exchanged for an installation token.',
-      whyItMatters:
-        'Separates App registration (100 per account) from org installations (unlimited) and per-task downscoping.',
-      http: {
-        method: 'POST',
-        url: 'https://api.github.com/app/installations/482910/access_tokens',
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${rawAppJwt}`,
-        },
-        maskedHeaders: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${maskedAppJwt}`,
-        },
-        body: { repositories: selectedRepos, permissions: permsObj },
-        responseStatus: '201 Created',
-        responseBody: {
-          token: maskedGhs,
-          expires_at: '2026-12-10T04:15:00Z',
-          repositories: selectedRepos,
-          permissions: permsObj,
-        },
-        transportNote: 'Simulated application-layer HTTP over TLS (example data).',
-      },
-      token: {
-        rawToken: rawAppJwt,
-        maskedToken: maskedAppJwt,
-        isExampleData: true,
-        tokenTypeLabel: 'GitHub App RS256 Assertion (10m max · Example Data)',
-        header: appJwtHeader,
-        payload: appJwtPayload,
-        receiverRecordsLabel: 'Installation #482910 Ceiling Stored by GitHub',
-        receiverRecords: {
-          installed_repos: ['acme/repo-a', 'acme/repo-b', 'acme/infra-prod'],
-          requested_subset: selectedRepos,
-          contract_note: 'Treat returned installation token as opaque regardless of encoding',
-        },
-      },
-    };
 
     const step3Checks: VerificationCheckItem[] = [
       {
@@ -655,72 +605,59 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
       },
     ];
 
-    const repoCallInspector: InspectorTargetData = {
-      id: `ch5-repo-${ghsSeed}-${isStep3}-${step3Pending}`,
-      kind: 'packet',
-      title: isStep3
-        ? step3Pending
-          ? 'Push to acme/infra-prod presented to GitHub'
-          : 'GitHub refused push to acme/infra-prod (403)'
-        : '1-hour GitHub installation token',
-      subtitle:
-        'Clients treat installation tokens as opaque regardless of encoding',
-      senderLabel: 'builder-agent[bot]',
-      receiverLabel: isStep3 ? 'acme/infra-prod' : `acme/${selectedRepos[0] ?? 'repo-a'}`,
-      verdictLabel: isStep3
-        ? step3Pending
-          ? 'Awaiting decision'
-          : '403 · Refused'
-        : '201 · Allowed',
-      verdictTone: isStep3
-        ? step3Pending
-          ? 'pending'
-          : 'refused'
-        : 'allowed',
-      verdictSentence: isStep3
-        ? step3Pending
-          ? 'Org installation covers 3 repos, but this 1-hour token requested acme/repo-a only. Waiting for your decision.'
-          : '403 · GitHub refused the push to infra-prod because this installation token was downscoped to acme/repo-a only.'
-        : `GitHub verified builder-agent[bot]’s 1-hour installation token and allowed work on ${selectedRepos.join(', ') || 'selected repos'}.`,
-      summary:
-        'GitHub documents both classic opaque and newer JWT-format installation tokens. Callers always send the value as a Bearer token over TLS and treat it as opaque.',
-      whyItMatters:
-        'Downscoping each 1-hour installation token limits blast radius even when an App is installed org-wide.',
-      http: {
-        method: 'POST',
-        url: isStep3
-          ? 'https://api.github.com/repos/acme/infra-prod/git/refs'
-          : `https://api.github.com/repos/acme/${selectedRepos[0] ?? 'repo-a'}/pulls`,
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${ghsToken}`,
+    function repositoryCall(repo: string): InspectorTargetData {
+      const createRef = isStep3 && repo === 'infra-prod';
+      const permission = createRef ? 'contents:write' : 'pull_requests:write';
+      const inSelection = selectedRepos.includes(repo);
+      const allowed = inSelection && selectedPerms.includes(permission);
+      const pending = createRef && step3Pending;
+      const reason = !inSelection ? 'Private repository outside the selected set (GitHub may conceal it with 404).' : `Requires ${permission}.`;
+      return {
+        id: `ch5-repo-${repo}-${ghsSeed}-${isStep3}-${step3Pending}`,
+        kind: 'packet',
+        title: createRef ? 'Create a Git reference' : 'Open a pull request',
+        subtitle: 'Repository selection and operation permission',
+        senderLabel: 'builder-agent[bot]', receiverLabel: `acme/${repo}`,
+        verdictLabel: pending ? 'Awaiting decision' : allowed ? '201 · Allowed' : '403 · Refused',
+        verdictTone: pending ? 'pending' : allowed ? 'allowed' : 'refused',
+        verdictSentence: pending ? 'Check which repository the token permits.' : allowed
+          ? `The token includes acme/${repo} and ${permission}. GitHub creates the requested resource.` : reason,
+        summary:
+          'GitHub documents both classic opaque and newer JWT-format installation tokens. Callers always send the value as a Bearer token over TLS and treat it as opaque.',
+        whyItMatters:
+          'Downscoping each 1-hour installation token limits blast radius even when an App is installed org-wide.',
+        http: {
+          method: 'POST',
+          url: `https://api.github.com/repos/acme/${repo}/${createRef ? 'git/refs' : 'pulls'}`,
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${ghsToken}`,
+          },
+          maskedHeaders: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${maskedGhs}`,
+          },
+          body: createRef ? { ref: 'refs/heads/update', sha: 'a'.repeat(40) } : { title: 'Update configuration', head: 'update', base: 'main' },
+          responseStatus: pending ? 'Awaiting decision' : allowed ? '201 Created' : '403 Forbidden',
+          transportNote: 'Simulated application-layer HTTP over TLS (example data).',
         },
-        maskedHeaders: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${maskedGhs}`,
+        token: {
+          rawToken: ghsToken,
+          maskedToken: maskedGhs,
+          isExampleData: true,
+          tokenTypeLabel: 'GitHub Installation Access Token (1h · Example Data)',
+          opaquePreview: {
+            principal: 'builder-agent[bot]',
+            expires_in: '3600s (1 hour)',
+            client_contract: 'Treat as opaque regardless of GitHub internal format',
+            repositories: selectedRepos,
+            permissions: permsObj,
+          },
+          verificationChecks: createRef && !pending ? step3Checks : undefined,
         },
-        responseStatus: isStep3
-          ? step3Pending
-            ? 'Awaiting decision'
-            : '403 Forbidden (Resource not accessible by integration)'
-          : '201 Created',
-        transportNote: 'Simulated application-layer HTTP over TLS (example data).',
-      },
-      token: {
-        rawToken: ghsToken,
-        maskedToken: maskedGhs,
-        isExampleData: true,
-        tokenTypeLabel: 'GitHub Installation Access Token (1h · Example Data)',
-        opaquePreview: {
-          principal: 'builder-agent[bot]',
-          expires_in: '3600s (1 hour)',
-          client_contract: 'Treat as opaque regardless of GitHub internal format',
-          repositories: selectedRepos,
-          permissions: permsObj,
-        },
-        verificationChecks: isStep3 && !step3Pending ? step3Checks : undefined,
-      },
-    };
+      };
+    }
+    const repoCallInspector = repositoryCall(isStep3 ? 'infra-prod' : selectedRepos[0] ?? 'repo-a');
 
     const showReviewerBot = stepIndex === 3;
     const permCount = Object.keys(permsObj).length;
@@ -754,7 +691,8 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         inspector: appJwtInspector,
       },
       ...allRepos.map((r) => {
-        const isAllowed = selectedRepos.includes(r.id);
+        const check = repositoryCall(r.id);
+        const isAllowed = check.verdictTone === 'allowed';
         const isInfraTarget = isStep3 && r.id === 'infra-prod';
         const permSummary =
           permCount === 0
@@ -787,12 +725,12 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
             : isAllowed
               ? ('verified' as const)
               : ('muted' as const),
-          inspector: repoCallInspector,
+          inspector: check,
         };
       }),
     ];
 
-    if (showReviewerBot) {
+    if (showReviewerBot && repoCallInspector.verdictTone === 'allowed') {
       nodes.push({
         id: 'gh-app-reviewer',
         role: 'agent',
@@ -816,7 +754,8 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         inspector: appJwtInspector,
       },
       ...allRepos.map((r) => {
-        const isAllowed = selectedRepos.includes(r.id);
+        const check = repositoryCall(r.id);
+        const isAllowed = check.verdictTone === 'allowed';
         const isInfraTarget = isStep3 && r.id === 'infra-prod';
         return {
           id: `gh-repo-call-${r.id}`,
@@ -832,24 +771,24 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
               : ('mesh-bg' as const),
           label: isInfraTarget
             ? step3Pending
-              ? 'Push with repo-a token'
+              ? 'Create ref with repo-a token'
               : '403 · Refused'
             : stepIndex >= 1 && r.id === (selectedRepos[0] ?? 'repo-a') && isAllowed
               ? '1h install token'
               : undefined,
-          inspector: repoCallInspector,
+          inspector: check,
         };
       }),
     ];
 
-    if (showReviewerBot) {
+    if (showReviewerBot && repoCallInspector.verdictTone === 'allowed') {
       edges.push({
         id: 'gh-reviewer-approve',
         from: 'gh-app-reviewer',
         to: 'repo-a',
         curveOffset: 85,
         status: 'verified',
-        label: 'Approves PR (review-agent[bot])',
+        label: 'Eligible review under this repository’s rules',
       });
     }
 
@@ -886,6 +825,10 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         verdictTone: 'allowed',
         inspector: appJwtInspector,
       });
+      exchanges.push({
+        id: 'ex-ch5-try-pr', edgeId: `gh-repo-call-${selectedRepos[0]}`, sender: 'builder-agent[bot]', receiver: `acme/${selectedRepos[0]}`,
+        operation: 'Open PR', verdictLabel: repoCallInspector.verdictLabel!, verdictTone: repoCallInspector.verdictTone!, inspector: repoCallInspector,
+      });
     } else if (isStep3) {
       packets.push({
         id: `pkt-ch5-infra-${step3Pending}`,
@@ -901,7 +844,7 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         edgeId: 'gh-repo-call-infra-prod',
         sender: 'builder-agent[bot]',
         receiver: 'acme/infra-prod',
-        operation: 'Push commit',
+        operation: 'Create Git reference',
         verdictLabel: step3Pending ? 'Awaiting decision' : '403 · Refused',
         verdictTone: step3Pending ? 'pending' : 'refused',
         inspector: repoCallInspector,
@@ -922,8 +865,8 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
         sender: 'builder-agent[bot]',
         receiver: `acme/${selectedRepos[0] ?? 'repo-a'}`,
         operation: 'Open PR',
-        verdictLabel: '201 · Allowed',
-        verdictTone: 'allowed',
+        verdictLabel: repoCallInspector.verdictLabel!,
+        verdictTone: repoCallInspector.verdictTone!,
         inspector: repoCallInspector,
       });
     }
@@ -951,12 +894,12 @@ export const ch5GithubApps: ChapterDefinition<Ch5State> = {
           {
             label: isStep3 ? 'infra-prod' : 'acme/repo-a',
             role: 'resource',
-            badge: isStep3 ? (step3Pending ? 'Awaiting' : '403 Refused') : 'Allowed',
+            badge: isStep3 ? (step3Pending ? 'Awaiting' : '403 Refused') : repoCallInspector.verdictLabel!,
           },
         ],
         arrowLabel: isStep3 ? 'Token scoped to repo-a only' : '1h installation token',
-        verdictLabel: isStep3 ? (step3Pending ? 'Awaiting decision' : '403 · Refused') : '201 · Allowed',
-        verdictTone: isStep3 ? (step3Pending ? 'pending' : 'refused') : 'allowed',
+        verdictLabel: repoCallInspector.verdictLabel!,
+        verdictTone: repoCallInspector.verdictTone!,
       },
       defaultInspector: exchanges[0]?.inspector ?? repoCallInspector,
     };

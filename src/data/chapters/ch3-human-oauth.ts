@@ -68,7 +68,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       id: 'ch3-beat-2',
       title: 'Alice approves read-only calendar access',
       explanation:
-        'Calendar Sync redirects Alice to Acme SSO with a PKCE challenge; reusing her active SSO session, she approves calendar.events:read and returns with a 60s Authorization Code.',
+        'Alice wants Calendar Sync to read her meetings. How can she give this one app read access and later withdraw it? OAuth lets her approve that permission at Acme SSO. OpenID Connect lets the app learn who signed in.',
       teachingNote:
         'Notice four distinct moments: (1) Alice authenticated at Acme SSO, (2) her browser session persisted, (3) she consented to read-only access, and (4) the browser received a single-use code—not an access token.',
       inspectButtonLabel: 'Inspect authorization code',
@@ -77,7 +77,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       cues: [
         {
           id: 'ch3-b2-c1',
-          text: 'Later, Alice opens Calendar Sync and wants it to show her upcoming meetings.',
+          text: 'Alice wants Calendar Sync to show her meetings. Why give it her password when all it needs is permission to read one calendar?',
           highlightNodes: ['client-app'],
           durationMs: 4800,
         },
@@ -200,14 +200,14 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       id: 'ch3-beat-5',
       title: 'What if the app asked for Alice’s password instead?',
       explanation:
-        'Toggle the pre-OAuth password anti-pattern to see why sharing raw passwords gives full account access, breaks passkeys, and makes revoking one app painful.',
+        'Toggle the pre-OAuth password anti-pattern to see why a shared password exposes a reusable secret without per-app permissions.',
       inspectButtonLabel: 'Inspect exchange',
       visibleControlIds: ['passwordAntiPattern'],
       audioSrc: '/audio/ch3-b5.mp3',
       cues: [
         {
           id: 'ch3-b5-c1',
-          text: 'Compare that with asking Alice for her raw password. A password grants full account control, breaks passkeys, and forces a master password reset to revoke one app.',
+          text: 'Compare that with asking Alice for her raw password. The app now knows a reusable secret. Multi-factor authentication may still block sign-in, and a passkey-only account may have no password to share.',
           highlightNodes: ['human-browser', 'client-app'],
           durationMs: 9000,
         },
@@ -269,6 +269,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       aud: 'https://api.calendar.io',
       client_id: 'client_calendar_sync_app',
       scope: 'calendar.events:read',
+      jti: 'calendar-read-01',
       iat: 1775600000,
       exp: 1775603600,
     };
@@ -317,7 +318,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       verdictLabel: 'Session active',
       verdictTone: 'allowed',
       verdictSentence:
-        'Acme SSO verified Alice’s passkey and issued an HttpOnly browser session cookie for sso.acme.io.',
+        'Acme SSO checked the challenge, origin, RP ID hash, presence and required user verification, and verified the signature with Alice’s registered public key. It then set a session cookie.',
       summary:
         'No third-party application participates in Alice’s sign-in. That browser session persists when Calendar Sync later redirects her here.',
       whyItMatters:
@@ -326,8 +327,10 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         method: 'POST',
         url: 'https://sso.acme.io/auth/passkey/verify',
         headers: { Host: 'sso.acme.io', 'Content-Type': 'application/json' },
-        body: { user: 'alice@acme.io', credential_type: 'webauthn_assertion' },
-        responseStatus: '200 OK (Set-Cookie: acme_sso_session=...)',
+        body: { id: 'example_credential', rawId: 'example_credential', type: 'public-key',
+          response: { clientDataJSON: '…', authenticatorData: '…', signature: '…', userHandle: null } },
+        responseStatus: '200 OK',
+        responseHeaders: { 'Set-Cookie': 'acme_sso_session=…; Secure; HttpOnly; SameSite=Lax' },
         responseBody: { session_user: 'alice@acme.io', amr: ['webauthn'] },
         transportNote: 'Simulated application-layer HTTP over TLS (example data).',
       },
@@ -346,7 +349,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       verdictSentence:
         'Alice approved calendar.events:read. Acme SSO returned a 60-second code redeemable only with Calendar Sync’s PKCE verifier.',
       summary:
-        'Keeping real access tokens off browser URL redirects avoids leaking tokens into browser history or referrer headers.',
+        'After consent, the browser follows Location to Calendar Sync. The app checks state against the login session and redeems the code over its back channel.',
       whyItMatters:
         'Even if a malicious script reads the redirect URL, it cannot redeem the code without the app’s in-memory code_verifier.',
       askQuestions: [
@@ -365,9 +368,14 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       ],
       http: {
         method: 'GET',
-        url: 'https://calendar-sync.app/callback?code=splxlOBeZQQYbYS6WxSbIA&state=xyz987',
-        headers: { Host: 'calendar-sync.app' },
-        responseStatus: '302 Found → Back-Channel Exchange',
+        url: 'https://sso.acme.io/authorize?' + new URLSearchParams({
+          response_type: 'code', client_id: 'client_calendar_sync_app', redirect_uri: 'https://calendar-sync.app/callback',
+          scope: 'openid email calendar.events:read', state: 'xyz987',
+          code_challenge_method: 'S256', code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+        }),
+        headers: { Host: 'sso.acme.io' },
+        responseStatus: '302 Found',
+        responseHeaders: { Location: 'https://calendar-sync.app/callback?code=splxlOBeZQQYbYS6WxSbIA&state=xyz987' },
         transportNote: 'Simulated application-layer HTTP over TLS (example data).',
       },
       token: {
@@ -383,7 +391,26 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
       },
     };
 
+    const tokenExchange: InspectorTargetData = {
+      id: 'ch3-token-exchange', kind: 'packet', title: 'Calendar Sync redeems the code',
+      subtitle: 'One HTTPS response contains both tokens', senderLabel: 'Calendar Sync', receiverLabel: 'Acme SSO',
+      verdictLabel: '200 · Code redeemed', verdictTone: 'allowed',
+      summary: 'Acme SSO authenticates this confidential web app, checks the unused code and redirect URI, and compares the S256 hash of the verifier with the original challenge.',
+      whyItMatters: 'The app can identify Alice and separately present her delegated access token to Calendar.',
+      http: { method: 'POST', url: 'https://sso.acme.io/oauth/token',
+        headers: { Authorization: 'Basic ••••', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'authorization_code', code: 'splxlOBeZQQYbYS6WxSbIA',
+          redirect_uri: 'https://calendar-sync.app/callback', code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk' }).toString(),
+        responseStatus: '200 OK', responseBody: { access_token: maskedAt, id_token: maskedId, token_type: 'Bearer', expires_in: 3600 } },
+    };
+    const issuedAccess: InspectorTargetData = {
+      ...tokenExchange, id: 'ch3-issued-access', title: 'Calendar Sync receives the API credential',
+      senderLabel: 'Acme SSO', receiverLabel: 'Calendar Sync',
+      token: { rawToken: rawAt, maskedToken: maskedAt, isExampleData: true, tokenTypeLabel: 'Delegated access token', header: atHeader, payload: atPayload },
+    };
+
     const idTokenInspector: InspectorTargetData = {
+      http: tokenExchange.http,
       id: 'ch3-id-token',
       kind: 'packet',
       rfc: 'OpenID Connect 1.0 (2014)',
@@ -444,9 +471,9 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
     const apiChecks: VerificationCheckItem[] = [
       {
         id: 'c3-sig',
-        label: '1. Verify Acme SSO signature & expiry',
-        detail: 'Valid RS256 signature from https://sso.acme.io, unexpired.',
-        status: 'pass',
+        label: '1. Check token type, algorithm, issuer signature and expiry',
+        detail: apiCase === 'send-id-token' ? 'Wrong token profile for this API.' : 'Expected at+jwt, allowed RS256, trusted issuer and unexpired token.',
+        status: apiCase === 'send-id-token' ? 'fail' : 'pass',
       },
       {
         id: 'c3-aud',
@@ -467,9 +494,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
               ? 'Not evaluated — ID Token has no API scopes.'
               : 'GET /v1/events satisfied by calendar.events:read.',
         status:
-          apiCase === 'write-event' || apiCase === 'send-id-token'
-            ? 'fail'
-            : 'pass',
+          apiCase === 'send-id-token' ? 'neutral' : apiCase === 'write-event' ? 'fail' : 'pass',
       },
     ];
 
@@ -526,13 +551,15 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
           : apiCase === 'read-events'
             ? '200 OK'
             : apiCase === 'send-id-token'
-              ? '401 Unauthorized (invalid_audience)'
+              ? '401 Unauthorized (invalid_token)'
               : '403 Forbidden (insufficient_scope)',
+        responseHeaders: isRefused ? { 'WWW-Authenticate': apiCase === 'send-id-token'
+          ? 'Bearer error="invalid_token"' : 'Bearer error="insufficient_scope", scope="calendar.events:write"' } : undefined,
         responseBody: step4Pending
           ? { status: 'awaiting_decision' }
           : apiCase === 'read-events'
             ? { events: ['Standup · 09:30'], scope_used: 'calendar.events:read' }
-            : { error: apiCase === 'send-id-token' ? 'invalid_audience' : 'insufficient_scope' },
+            : { error: apiCase === 'send-id-token' ? 'invalid_token' : 'insufficient_scope' },
         transportNote: 'Simulated application-layer HTTP over TLS (example data).',
       },
       token: {
@@ -664,7 +691,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         subtitle: 'sso.acme.io',
         x: 560,
         y: 185,
-        badge: antiPattern ? 'MFA BYPASSED' : 'OIDC + OAUTH',
+        badge: antiPattern ? 'MFA MAY APPLY' : 'OIDC + OAUTH',
         status: antiPattern ? 'muted' : stepIndex <= 2 ? 'active' : 'normal',
         vault: {
           label: 'OIDC Signing Key',
@@ -680,7 +707,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         x: 840,
         y: 465,
         badge: antiPattern
-          ? 'FULL ACCOUNT!'
+          ? 'NO APP SCOPE'
           : isStep4
             ? apiVerdictLabel.toUpperCase()
             : 'scope: read',
@@ -703,15 +730,15 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         id: 'ch3-password-anti',
         kind: 'packet',
         title: 'Password sharing anti-pattern',
-        subtitle: 'App collects Alice’s raw password — no scope, breaks passkeys',
-        senderLabel: 'Calendar Sync App',
-        receiverLabel: 'Calendar API',
-        verdictLabel: 'Full owner access',
+        subtitle: 'App collects Alice’s raw password — no per-app scope',
+        senderLabel: 'Alice',
+        receiverLabel: 'Calendar Sync',
+        verdictLabel: 'Password disclosed',
         verdictTone: 'compromised',
         verdictSentence:
-          'Handing over Alice’s raw password grants unrestricted account access, bypasses passkeys, and requires a master password reset to revoke.',
+          'Handing over Alice’s raw password exposes a reusable sign-in secret. MFA may still be required, and Alice cannot withdraw just this copy.',
         summary:
-          'OAuth 2.0 was invented specifically to replace third-party apps asking users for raw account passwords.',
+          'Delegation lets Alice authorize one app without sharing her sign-in secret.',
         whyItMatters:
           'Delegated consent keeps third-party apps bounded to one revocable scope without exposing Alice’s sign-in credential.',
         token: {
@@ -719,9 +746,9 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
           isExampleData: true,
           tokenTypeLabel: 'Raw Master Password (Anti-Pattern)',
           opaquePreview: {
-            scope_limit: 'NONE (full account owner)',
-            passkey_mfa: 'Broken',
-            revoke_one_app: 'Must change master password everywhere',
+            scope_limit: 'No separate app scope',
+            mfa: 'Sign-in may require another factor',
+            revoke_one_app: 'Rotate the exposed password at the issuer',
           },
         },
       };
@@ -735,14 +762,6 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
           label: 'Raw master password',
           inspector: pwInspector,
         },
-        {
-          id: 'anti-2',
-          from: 'client-app',
-          to: 'resource-api',
-          status: 'compromised',
-          label: 'Impersonates Alice (unscoped)',
-          inspector: pwInspector,
-        },
       ];
 
       return {
@@ -751,7 +770,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         packets: [
           {
             id: 'pkt-ch3-anti',
-            edgeId: 'anti-2',
+            edgeId: 'anti-1',
             kind: 'static_key',
             label: 'Raw Password',
             ttlLabel: 'no exp',
@@ -762,10 +781,10 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         exchanges: [
           {
             id: 'ex-ch3-anti',
-            edgeId: 'anti-2',
-            sender: 'Calendar Sync (as Alice)',
-            receiver: 'Calendar API',
-            operation: 'Full account access',
+            edgeId: 'anti-1',
+            sender: 'Alice',
+            receiver: 'Calendar Sync',
+            operation: 'Hand over reusable password',
             verdictLabel: 'Over-privileged',
             verdictTone: 'compromised',
             inspector: pwInspector,
@@ -774,13 +793,13 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         comparison,
         metrics: [
           { label: 'Credential Shared', value: 'Master Password', tone: 'danger' },
-          { label: 'Scope Boundary', value: 'None (Full Owner)', tone: 'danger' },
+          { label: 'Scope Boundary', value: 'No app-specific scope', tone: 'danger' },
         ],
         focusedMiniScene: {
           title: 'Password anti-pattern',
           actors: [
             { label: 'Alice', role: 'human', badge: 'Password' },
-            { label: 'Calendar Sync', role: 'client', badge: 'Full access' },
+            { label: 'Calendar Sync', role: 'client', badge: 'Knows password' },
           ],
           arrowLabel: 'Raw master password shared',
           verdictLabel: 'Over-privileged',
@@ -816,7 +835,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         curveOffset: -20,
         status: stepIndex === 2 ? 'active' : 'idle',
         label: stepIndex === 2 ? 'POST /oauth/token' : undefined,
-        inspector: apiInspector,
+        inspector: tokenExchange,
       },
       {
         id: 'oauth-4-api',
@@ -873,6 +892,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
         inspector: authCodeInspector,
       });
     } else if (stepIndex === 2) {
+      exchanges.push({ id: 'ex-ch3-redeem', edgeId: 'oauth-3-exchange', sender: 'Calendar Sync', receiver: 'Acme SSO', operation: 'Redeem code + verifier', verdictLabel: '200 · Issued both tokens', verdictTone: 'allowed', inspector: tokenExchange });
       edges.push(
         {
           id: 'oauth-3-return-id',
@@ -888,7 +908,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
           to: 'client-app',
           curveOffset: 105,
           status: 'verified',
-          inspector: apiInspector,
+          inspector: issuedAccess,
         }
       );
       packets.push(
@@ -908,7 +928,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
           label: 'Access JWT',
           ttlLabel: '1h',
           delay: 0.45,
-          inspector: apiInspector,
+          inspector: issuedAccess,
         }
       );
       exchanges.push(
@@ -930,7 +950,7 @@ export const ch3HumanOAuth: ChapterDefinition<Ch3State> = {
           operation: 'Access Token (aud: API)',
           verdictLabel: 'Read-only API',
           verdictTone: 'allowed',
-          inspector: apiInspector,
+          inspector: issuedAccess,
         }
       );
     } else {

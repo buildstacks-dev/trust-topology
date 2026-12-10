@@ -69,19 +69,19 @@
   },
   "ch1-b4": {
     "clipId": "ch1-b4",
-    "durationSec": 17.5,
+    "durationSec": 21.432,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 5.05
+        "endSec": 5.016
       },
       {
-        "startSec": 5.05,
-        "endSec": 7.89
+        "startSec": 5.016,
+        "endSec": 8.112
       },
       {
-        "startSec": 7.89,
-        "endSec": 17.5
+        "startSec": 8.112,
+        "endSec": 21.432
       }
     ]
   },
@@ -137,15 +137,15 @@
   },
   "ch2-b3": {
     "clipId": "ch2-b3",
-    "durationSec": 15.41,
+    "durationSec": 20.232,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 6.93
+        "endSec": 8.52
       },
       {
-        "startSec": 6.93,
-        "endSec": 15.41
+        "startSec": 8.52,
+        "endSec": 20.232
       }
     ]
   },
@@ -211,19 +211,19 @@
   },
   "ch3-b2": {
     "clipId": "ch3-b2",
-    "durationSec": 26.21,
+    "durationSec": 27.696,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 5.84
+        "endSec": 8.112
       },
       {
-        "startSec": 5.84,
-        "endSec": 18.45
+        "startSec": 8.112,
+        "endSec": 20.208
       },
       {
-        "startSec": 18.45,
-        "endSec": 26.21
+        "startSec": 20.208,
+        "endSec": 27.696
       }
     ]
   },
@@ -275,11 +275,11 @@
   },
   "ch3-b5": {
     "clipId": "ch3-b5",
-    "durationSec": 10.61,
+    "durationSec": 13.464,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 10.61
+        "endSec": 13.464
       }
     ]
   },
@@ -317,15 +317,15 @@
   },
   "ch4-b2-reveal": {
     "clipId": "ch4-b2-reveal",
-    "durationSec": 18.22,
+    "durationSec": 15.576,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 7.1
+        "endSec": 7.2
       },
       {
-        "startSec": 7.1,
-        "endSec": 18.22
+        "startSec": 7.2,
+        "endSec": 15.576
       }
     ]
   },
@@ -359,29 +359,29 @@
   },
   "ch4-b5": {
     "clipId": "ch4-b5",
-    "durationSec": 15.7,
+    "durationSec": 18.48,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 15.7
+        "endSec": 18.48
       }
     ]
   },
   "ch5-b1": {
     "clipId": "ch5-b1",
-    "durationSec": 26.5,
+    "durationSec": 23.448,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 8.86
+        "endSec": 7.368
       },
       {
-        "startSec": 8.86,
-        "endSec": 17.28
+        "startSec": 7.368,
+        "endSec": 14.76
       },
       {
-        "startSec": 17.28,
-        "endSec": 26.5
+        "startSec": 14.76,
+        "endSec": 23.448
       }
     ]
   },
@@ -401,19 +401,19 @@
   },
   "ch5-b3": {
     "clipId": "ch5-b3",
-    "durationSec": 17.69,
+    "durationSec": 17.712,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 6.43
+        "endSec": 5.808
       },
       {
-        "startSec": 6.43,
-        "endSec": 11.99
+        "startSec": 5.808,
+        "endSec": 11.52
       },
       {
-        "startSec": 11.99,
-        "endSec": 17.69
+        "startSec": 11.52,
+        "endSec": 17.712
       }
     ]
   },
@@ -429,21 +429,21 @@
   },
   "ch5-b4": {
     "clipId": "ch5-b4",
-    "durationSec": 11.62,
+    "durationSec": 11.856,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 11.62
+        "endSec": 11.856
       }
     ]
   },
   "ch5-b5": {
     "clipId": "ch5-b5",
-    "durationSec": 14.83,
+    "durationSec": 13.488,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 14.83
+        "endSec": 13.488
       }
     ]
   },
@@ -495,15 +495,15 @@
   },
   "ch6-b3-reveal": {
     "clipId": "ch6-b3-reveal",
-    "durationSec": 19.51,
+    "durationSec": 14.52,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 13.37
+        "endSec": 10.464
       },
       {
-        "startSec": 13.37,
-        "endSec": 19.51
+        "startSec": 10.464,
+        "endSec": 14.52
       }
     ]
   },
@@ -519,29 +519,29 @@
   },
   "ch7-b1": {
     "clipId": "ch7-b1",
-    "durationSec": 20.04,
+    "durationSec": 17.28,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 9.0
+        "endSec": 8.28
       },
       {
-        "startSec": 9.0,
-        "endSec": 20.04
+        "startSec": 8.28,
+        "endSec": 17.28
       }
     ]
   },
   "ch7-b2": {
     "clipId": "ch7-b2",
-    "durationSec": 24.29,
+    "durationSec": 24.432,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 7.82
+        "endSec": 7.632
       },
       {
-        "startSec": 7.82,
-        "endSec": 24.29
+        "startSec": 7.632,
+        "endSec": 24.432
       }
     ]
   },
@@ -561,29 +561,29 @@
   },
   "ch7-b3-reveal": {
     "clipId": "ch7-b3-reveal",
-    "durationSec": 15.55,
+    "durationSec": 20.904,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 6.11
+        "endSec": 8.592
       },
       {
-        "startSec": 6.11,
-        "endSec": 15.55
+        "startSec": 8.592,
+        "endSec": 20.904
       }
     ]
   },
   "ch7-b4": {
     "clipId": "ch7-b4",
-    "durationSec": 21.36,
+    "durationSec": 22.224,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 12.88
+        "endSec": 11.088
       },
       {
-        "startSec": 12.88,
-        "endSec": 21.36
+        "startSec": 11.088,
+        "endSec": 22.224
       }
     ]
   },
@@ -603,43 +603,43 @@
   },
   "ch8-b2": {
     "clipId": "ch8-b2",
-    "durationSec": 23.4,
+    "durationSec": 22.632,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 10.99
+        "endSec": 11.376
       },
       {
-        "startSec": 10.99,
-        "endSec": 23.4
+        "startSec": 11.376,
+        "endSec": 22.632
       }
     ]
   },
   "ch8-b3": {
     "clipId": "ch8-b3",
-    "durationSec": 12.98,
+    "durationSec": 15.024,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 7.69
+        "endSec": 10.272
       },
       {
-        "startSec": 7.69,
-        "endSec": 12.98
+        "startSec": 10.272,
+        "endSec": 15.024
       }
     ]
   },
   "ch8-b3-reveal": {
     "clipId": "ch8-b3-reveal",
-    "durationSec": 23.18,
+    "durationSec": 20.736,
     "cues": [
       {
         "startSec": 0.0,
-        "endSec": 8.41
+        "endSec": 8.328
       },
       {
-        "startSec": 8.41,
-        "endSec": 23.18
+        "startSec": 8.328,
+        "endSec": 20.736
       }
     ]
   },

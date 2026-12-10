@@ -90,8 +90,8 @@ export function useNarration({
       if (!bounds) return cue;
       return {
         ...cue,
-        startSec: cue.startSec ?? bounds.startSec,
-        endSec: cue.endSec ?? bounds.endSec,
+        startSec: bounds.startSec,
+        endSec: bounds.endSec,
         durationMs: Math.round((bounds.endSec - bounds.startSec) * 1000),
       };
     });
